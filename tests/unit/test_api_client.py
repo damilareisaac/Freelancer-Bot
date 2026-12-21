@@ -192,6 +192,10 @@ class FreelancerApiClientTest(unittest.TestCase):
         args, kwargs = self.client.session.request.call_args
         self.assertEqual(args[0], "PUT")
         self.assertEqual(kwargs["params"], {"action": "retract"})
+        self.assertEqual(
+            kwargs["headers"],
+            {"Content-Type": "application/x-www-form-urlencoded"},
+        )
 
     def test_get_threads_and_messages(self):
         self.client.session.request.return_value = make_response(

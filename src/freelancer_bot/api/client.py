@@ -43,6 +43,7 @@ class FreelancerApiClient:
         endpoint: str,
         params: dict[str, Any] | None = None,
         json_data: dict[str, Any] | None = None,
+        headers: dict[str, str] | None = None,
     ) -> dict:
         url = f"{self.base_url}/api/{endpoint.lstrip('/')}"
         try:
@@ -51,6 +52,7 @@ class FreelancerApiClient:
                 url,
                 params=params,
                 json=json_data,
+                headers=headers,
                 timeout=self.timeout,
             )
         except requests.RequestException as e:
@@ -238,6 +240,7 @@ class FreelancerApiClient:
             "PUT",
             f"projects/0.1/bids/{bid_id}/",
             params={"action": "retract"},
+            headers={"Content-Type": "application/x-www-form-urlencoded"},
         )
         return data.get("result") or {}
 
