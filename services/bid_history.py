@@ -150,6 +150,34 @@ class BidHistoryStore:
         with self._connection() as connection:
             connection.execute(sql, params)
 
+    def record_dry_run(self, project, proposal, decision, analysis=None, project_url="", variant=""):
+        now = self._now()
+        sql = (
+            "INSERT INTO bids "
+            "(project_id, project_url, title, amount, period, "
+            "milestone_percentage, proposal, strategy, variant, competitor_stats, "
+            "status, error, created_at, updated_at) VALUES "
+            "(:project_id, :url, :title, :amount, :period, :milestone, "
+            ":proposal, :strategy, :variant, :stats, 'dry_run', NULL, "
+            ":created, :updated)"
+        )
+        params = {
+            "project_id": project.get("id"),
+            "url": project_url,
+            "title": project.get("title") or "",
+            "amount": getattr(decision, "amount", None),
+            "period": getattr(decision, "period", None),
+            "milestone": getattr(decision, "milestone_percentage", None),
+            "proposal": proposal,
+            "strategy": getattr(decision, "rationale", ""),
+            "variant": variant,
+            "stats": json.dumps(analysis or {}),
+            "created": now,
+            "updated": now,
+        }
+        with self._connection() as connection:
+            connection.execute(sql, params)
+
     def update_status(self, bid_id, status):
         now = self._now()
         with self._connection() as connection:
@@ -198,6 +226,14 @@ class BidHistoryStore:
                 }
                 connection.execute(sql, params)
         return updated
+
+    def list_dry_runs(self, limit=50):
+        with self._connection() as connection:
+            rows = connection.execute(
+                "SELECT * FROM bids WHERE status = 'dry_run' ORDER BY id DESC LIMIT :limit",
+                {"limit": limit},
+            ).fetchall()
+        return [dict(row) for row in rows]
 
     def list_bids(self, limit=100):
         with self._connection() as connection:

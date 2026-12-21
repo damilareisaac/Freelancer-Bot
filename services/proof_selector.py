@@ -12,6 +12,27 @@ def _tokens(text):
     return {w for w in words if len(w) >= 4 and w not in STOP_WORDS}
 
 
+def _job_ids_and_names(jobs):
+    ids = set()
+    names = set()
+    for job in jobs or []:
+        if isinstance(job, dict):
+            if job.get("id") is not None:
+                try:
+                    ids.add(int(job["id"]))
+                except (TypeError, ValueError):
+                    pass
+            if job.get("name"):
+                names.add(str(job["name"]).lower())
+        elif isinstance(job, int):
+            ids.add(job)
+        elif str(job).isdigit():
+            ids.add(int(str(job)))
+        elif str(job).strip():
+            names.add(str(job).strip().lower())
+    return ids, names
+
+
 class ProofSelector:
     def __init__(self, portfolios=None, reputation=None):
         self.portfolios = list(portfolios or [])
@@ -30,9 +51,7 @@ class ProofSelector:
         return cls(portfolios=portfolios, reputation=reputation)
 
     def select_portfolio(self, project):
-        project_jobs = project.get("jobs") or []
-        project_job_ids = {int(j["id"]) for j in project_jobs if j.get("id") is not None}
-        project_job_names = {str(j.get("name") or "").lower() for j in project_jobs if j.get("name")}
+        project_job_ids, project_job_names = _job_ids_and_names(project.get("jobs"))
         project_tokens = _tokens(
             f"{project.get('title') or ''} {project.get('description') or ''}"
         )
@@ -40,9 +59,7 @@ class ProofSelector:
         best_score = 0
         for item in self.portfolios:
             score = 0
-            item_jobs = item.get("jobs") or []
-            item_ids = {int(j["id"]) for j in item_jobs if j.get("id") is not None}
-            item_names = {str(j.get("name") or "").lower() for j in item_jobs if j.get("name")}
+            item_ids, item_names = _job_ids_and_names(item.get("jobs"))
             score += 3 * len(project_job_ids & item_ids)
             score += 3 * len(project_job_names & item_names)
             item_tokens = _tokens(

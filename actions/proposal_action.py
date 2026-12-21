@@ -119,6 +119,38 @@ class ProposalAction:
             logger(to_console=True).error(f"Error in OpenRouter: {e}")
             return default_proposal
 
+    def draft_reply(self, conversation, project_title: str = "") -> str:
+        fallback = (
+            "Thanks for the message. I'd be happy to discuss the project in "
+            "more detail. Could you share the next step you'd like to take?"
+        )
+        hint = (
+            f"Project: {project_title}\n"
+            f"Conversation:\n{conversation}\n\n"
+            "Write a concise, natural reply from Isaac, a software and AI engineer. "
+            "Be helpful, specific, and professional. Plain text only, no markdown, "
+            "no invented experience, no placeholders. Keep it under 90 words."
+        )
+        try:
+            res = self.get_client().chat.completions.create(
+                model=self.model,
+                messages=[
+                    {
+                        "role": "system",
+                        "content": "You write concise, natural client replies for a freelance engineer.",
+                    },
+                    {"role": "user", "content": hint},
+                ],
+                max_tokens=250,
+                temperature=0.4,
+                extra_body={"reasoning": {"enabled": False}},
+            )
+            text = (res.choices[0].message.content or "").strip()
+            return text or fallback
+        except Exception as e:
+            logger(to_console=True).error(f"Error in OpenRouter reply draft: {e}")
+            return fallback
+
     def read_bid_cache(self):
         with open("bid_cache.json", "r+") as f:
             try:

@@ -9,6 +9,7 @@ from services.competitor_analysis import analyze_bids, format_analysis_for_promp
 from services.project_filter import ProjectFilter
 from services.proof_selector import ProofSelector
 from services.proposal_variants import ProposalVariantSelector
+from services.risk_scorer import RiskScorer
 
 logger = partial(get_logger, __name__)
 
@@ -32,6 +33,7 @@ class BidProjectPage:
         history_store=None,
         proof_selector: ProofSelector | None = None,
         variant_selector: ProposalVariantSelector | None = None,
+        risk_scorer: RiskScorer | None = None,
     ) -> None:
         self.client = client
         self.user_id = user_id
@@ -41,6 +43,7 @@ class BidProjectPage:
         self.history_store = history_store
         self.proof_selector = proof_selector or ProofSelector()
         self.variant_selector = variant_selector or ProposalVariantSelector()
+        self.risk_scorer = risk_scorer or RiskScorer()
         self.signed_nda_projects: set[int] = set()
         self.dry_run = os.environ.get("DRY_RUN", "").strip().lower() in {
             "1",
@@ -60,6 +63,13 @@ class BidProjectPage:
         if not eligible:
             logger(to_console=True).info(f"Skipping {link}: {reason}")
             return "skipped"
+        risk = self.risk_scorer.score(project)
+        if self.risk_scorer.max_score > 0 and risk["score"] >= self.risk_scorer.max_score:
+            logger(to_console=True).info(
+                f"Skipping {link}: risk score {risk['score']} "
+                f"({', '.join(risk['flags'])})"
+            )
+            return "skipped"
         bids = self.get_project_bids(project)
         if self.contains_own_bid(bids) or (
             len(bids) >= 100 and self.has_existing_bid(project)
@@ -72,6 +82,7 @@ class BidProjectPage:
             return "skipped"
 
         analysis = analyze_bids(bids, self.user_id)
+        analysis["risk"] = risk
         competitor_context = format_analysis_for_prompt(analysis)
         variant = self.variant_selector.choose(project)
         proposal = self.get_proposal(
@@ -88,6 +99,11 @@ class BidProjectPage:
                 f"(milestone {decision.milestone_percentage}%, variant {variant}) "
                 f"on {link} [{decision.rationale}]"
             )
+            logger(to_console=True).info(f"[DRY RUN] Proposal:\n{proposal}")
+            if self.history_store:
+                self.history_store.record_dry_run(
+                    project, proposal, decision, analysis, link, variant
+                )
             return "dry_run"
 
         try:

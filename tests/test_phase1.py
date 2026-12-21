@@ -125,3 +125,94 @@ class TargetedSearchTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ScopeAndRiskTest(unittest.TestCase):
+    def test_complexity_and_competitive_pricing(self):
+        from services.scope_estimator import estimate_complexity
+        from services.bid_strategy import BidStrategy
+        from actions import PriceAction
+
+        simple = make_project(title="Tiny fix", description="Fix a button color")
+        complex_project = make_project(
+            title="AI marketplace platform",
+            description="Build a multi-tenant SaaS marketplace with machine learning, payment integration, mobile app, real-time analytics and OCR workflow. " * 3,
+            jobs=[{"id": 13, "name": "Python"}],
+        )
+        self.assertGreaterEqual(estimate_complexity(complex_project), 4)
+        self.assertLess(estimate_complexity(complex_project), 5.1)
+        price = PriceAction.from_project(complex_project)
+        analysis = {
+            "price": {"min": 300, "q1": 320, "median": 400, "q3": 600, "max": 700},
+            "period": {"median": 10},
+            "milestone_mode": 50,
+            "priced_bids": 4,
+        }
+        decision = BidStrategy().decide(price, analysis, complex_project)
+        self.assertGreater(decision.amount, 400)
+        self.assertGreaterEqual(decision.period, 12)
+
+    def test_risk_scorer_flags_off_platform_terms(self):
+        from services.risk_scorer import RiskScorer
+
+        project = make_project(
+            description="Contact me on WhatsApp and pay via gift card. docs.google.com/abc"
+        )
+        result = RiskScorer().score(project)
+        self.assertGreaterEqual(result["score"], 60)
+        self.assertEqual(result["level"], "high")
+        self.assertTrue(result["flags"])
+
+    def test_risk_scorer_low_for_normal_project(self):
+        from services.risk_scorer import RiskScorer
+
+        result = RiskScorer().score(make_project())
+        self.assertEqual(result["level"], "low")
+
+
+class AssistantAndAuditTest(unittest.TestCase):
+    def test_message_assistant(self):
+        from services.message_assistant import MessageAssistant
+
+        client = MagicMock()
+        client.get_threads.return_value = {
+            "threads": [
+                {
+                    "id": 1,
+                    "is_read": False,
+                    "message_unread_count": 1,
+                    "message_count": 1,
+                    "folder": "inbox",
+                    "thread": {"message": {"message": "Hello", "from_user": 99}},
+                }
+            ]
+        }
+        client.get_messages.return_value = {
+            "messages": [{"from_user": 99, "message": "Are you available?"}]
+        }
+        llm = MagicMock()
+        llm.draft_reply.return_value = "Yes, I am available."
+        assistant = MessageAssistant(client, 42, llm=llm)
+        inbox = assistant.inbox()
+        self.assertEqual(inbox[0]["id"], 1)
+        reply = assistant.draft_reply(1)
+        self.assertEqual(reply, "Yes, I am available.")
+        llm.draft_reply.assert_called_once()
+
+    def test_profile_audit(self):
+        from services.profile_audit import audit_profile
+
+        client = MagicMock()
+        client.get_self_user.return_value = {
+            "username": "isaac",
+            "tagline": "",
+            "hourly_rate": 0,
+            "profile_description": "short",
+            "jobs": [],
+            "status": {"profile_complete": False},
+        }
+        client.get_portfolios.return_value = []
+        client.get_reputation.return_value = {}
+        result = audit_profile(client, 42)
+        self.assertEqual(result["metrics"]["username"], "isaac")
+        self.assertGreaterEqual(len(result["suggestions"]), 4)

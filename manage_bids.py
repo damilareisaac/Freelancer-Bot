@@ -8,6 +8,8 @@ from services.bid_history import BidHistoryStore
 from services.bid_manager import BidManager
 from services.competitor_analysis import analyze_bids, format_analysis_for_prompt
 from services.project_repository import ProjectRepository
+from services.message_assistant import MessageAssistant
+from services.profile_audit import audit_profile
 
 load_dotenv(".env")
 
@@ -52,6 +54,22 @@ def build_parser():
     p_tracked = sub.add_parser("tracked", help="List tracked projects from Postgres")
     p_tracked.add_argument("--limit", type=int, default=50)
     sub.add_parser("tracked-summary", help="Summarize tracked projects")
+
+    p_dry = sub.add_parser("dry-runs", help="Show stored dry-run proposals")
+    p_dry.add_argument("--limit", type=int, default=20)
+
+    p_inbox = sub.add_parser("inbox", help="Show message threads")
+    p_inbox.add_argument("--limit", type=int, default=20)
+    p_inbox.add_argument("--unread", action="store_true")
+
+    p_draft = sub.add_parser("draft-reply", help="Draft a reply to a thread")
+    p_draft.add_argument("thread_id", type=int)
+    p_draft.add_argument("--limit", type=int, default=10)
+
+    p_follow = sub.add_parser("follow-ups", help="Show bids due for follow-up")
+    p_follow.add_argument("--hours", type=int, default=24)
+
+    sub.add_parser("profile-audit", help="Audit profile completeness and positioning")
     return parser
 
 
@@ -114,6 +132,19 @@ def main():
             print(json.dumps(store.analytics(), indent=2, default=str))
         elif args.command == "user":
             print(json.dumps(manager.user_profile(args.user_id), indent=2, default=str))
+        elif args.command == "dry-runs":
+            print(json.dumps(store.list_dry_runs(args.limit), indent=2, default=str))
+        elif args.command == "inbox":
+            assistant = MessageAssistant(fln.client, fln.user_id)
+            print(json.dumps(assistant.inbox(args.limit, args.unread), indent=2, default=str))
+        elif args.command == "draft-reply":
+            assistant = MessageAssistant(fln.client, fln.user_id)
+            print(assistant.draft_reply(args.thread_id, args.limit))
+        elif args.command == "follow-ups":
+            assistant = MessageAssistant(fln.client, fln.user_id)
+            print(json.dumps(assistant.follow_up_candidates(store, args.hours), indent=2, default=str))
+        elif args.command == "profile-audit":
+            print(json.dumps(audit_profile(fln.client, fln.user_id), indent=2, default=str))
         elif args.command in {"tracked", "tracked-summary"}:
             repo = ProjectRepository.from_env()
             if repo is None:
