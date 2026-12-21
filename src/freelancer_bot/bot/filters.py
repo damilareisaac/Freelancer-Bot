@@ -76,6 +76,8 @@ class ProjectFilter:
         primary = str(profile.get("primary_language") or "").lower()
         if primary:
             self.profile_languages.add(LANGUAGE_MAP.get(primary, primary))
+        if not self.allowed_languages and primary:
+            self.allowed_languages = {primary}
 
     def evaluate(
         self,
@@ -140,7 +142,7 @@ class ProjectFilter:
                 return False, f"older than {self.max_age_hours} hours"
 
         language = str(project.get("language") or "").lower()
-        if self.allowed_languages and language not in self.allowed_languages:
+        if self.allowed_languages and language and language not in self.allowed_languages:
             return False, f"language {language!r} not allowed"
 
         if price is not None:

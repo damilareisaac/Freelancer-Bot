@@ -53,6 +53,19 @@ class ProfileFilterTest(unittest.TestCase):
         self.assertTrue(ok)
 
 
+    def test_rejects_non_profile_language(self):
+        f = ProjectFilter(skills=self.skills, profile=self.profile)
+        project = {
+            "jobs": [{"id": 13, "name": "Python"}],
+            "title": "CSV Import",
+            "description": "Python data import",
+            "language": "de",
+            "upgrades": {},
+        }
+        ok, reason = f.evaluate(project)
+        self.assertFalse(ok)
+        self.assertIn("language", reason)
+
 class ProfileContextTest(unittest.TestCase):
     def test_proof_context_includes_verified_location(self):
         selector = ProofSelector(
