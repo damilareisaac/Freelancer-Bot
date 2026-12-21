@@ -14,6 +14,7 @@ from freelancer_bot.analysis.competitor import analyze_bids, format_analysis_for
 from freelancer_bot.analysis.bid_insights import analyze_bid_history
 from freelancer_bot.storage.project_repository import ProjectRepository
 from freelancer_bot.llm.message_assistant import MessageAssistant
+from freelancer_bot.llm.clarification_questions import QuestionGenerator
 from freelancer_bot.bot.profile_audit import audit_profile
 from freelancer_bot.cli.doctor import run_checks
 
@@ -84,6 +85,8 @@ def build_parser():
 
     sub.add_parser("profile-audit", help="Audit profile completeness and positioning")
     sub.add_parser("doctor", help="Validate env, API, database, and configuration")
+    p_questions = sub.add_parser("questions", help="Draft clarification questions for a project")
+    p_questions.add_argument("project_id", type=int)
     return parser
 
 
@@ -199,6 +202,22 @@ def main():
             results = run_checks()
             for ok, message in results:
                 print(f"[{'OK' if ok else 'FAIL'}] {message}")
+        elif args.command == "questions":
+            project = fln.client._request(
+                "GET",
+                f"projects/0.1/projects/{args.project_id}/",
+                params={"full_description": "true", "job_details": "true"},
+            ).get("result") or {}
+            if not project:
+                print("Project not found")
+            else:
+                questions = QuestionGenerator().generate(project)
+                print(f"Clarification questions for: {project.get('title')}")
+                print()
+                for index, question in enumerate(questions, start=1):
+                    print(f"{index}. {question}")
+                print()
+                print("Note: post these manually on the Freelancer clarification board.")
         elif args.command in {"tracked", "tracked-summary"}:
             repo = ProjectRepository.from_env()
             if repo is None:
