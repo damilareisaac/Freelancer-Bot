@@ -27,7 +27,7 @@ def main():
 
     with FreelancerContext() as freelancer:
         history_store = BidHistoryStore()
-        project_filter = ProjectFilter(skills=freelancer.skills)
+        project_filter = ProjectFilter(skills=freelancer.skills, profile=freelancer.user)
         project_repository = ProjectRepository.from_env()
         bid_guard = BidGuard(settings, history_store)
         bid_page = BidProjectPage(

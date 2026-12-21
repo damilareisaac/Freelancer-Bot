@@ -34,9 +34,10 @@ def _job_ids_and_names(jobs):
 
 
 class ProofSelector:
-    def __init__(self, portfolios=None, reputation=None):
+    def __init__(self, portfolios=None, reputation=None, profile=None):
         self.portfolios = list(portfolios or [])
         self.reputation = reputation or {}
+        self.profile = profile or {}
 
     @classmethod
     def from_client(cls, client, user_id):
@@ -48,7 +49,11 @@ class ProofSelector:
             reputation = client.get_reputation(user_id)
         except Exception:
             reputation = {}
-        return cls(portfolios=portfolios, reputation=reputation)
+        try:
+            profile = client.get_self_user()
+        except Exception:
+            profile = {}
+        return cls(portfolios=portfolios, reputation=reputation, profile=profile)
 
     def select_portfolio(self, project):
         project_job_ids, project_job_names = _job_ids_and_names(project.get("jobs"))
@@ -83,6 +88,15 @@ class ProofSelector:
             if description:
                 line += f" - {description}"
             parts.append(line)
+        country = ((self.profile or {}).get("location") or {}).get("country") or {}
+        location_name = country.get("name")
+        primary_language = (self.profile or {}).get("primary_language")
+        if location_name:
+            language_names = {"en": "English", "es": "Spanish", "fr": "French", "de": "German", "pt": "Portuguese", "ar": "Arabic", "fa": "Persian", "zh": "Chinese", "hi": "Hindi"}
+            fact = f"Verified profile location: {location_name}"
+            if primary_language:
+                fact += f"; primary language: {language_names.get(str(primary_language).lower(), primary_language)}"
+            parts.append(fact)
         history = (self.reputation or {}).get("entire_history") or {}
         rating = float(history.get("overall") or 0)
         reviews = int(history.get("reviews") or 0)
