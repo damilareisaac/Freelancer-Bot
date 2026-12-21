@@ -247,6 +247,7 @@ class ProjectRepository:
                     changed += 1
             if new_records:
                 session.add_all(new_records)
+                session.flush()
             if snapshots:
                 session.add_all(snapshots)
             session.commit()

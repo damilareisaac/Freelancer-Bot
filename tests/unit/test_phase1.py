@@ -79,7 +79,12 @@ class ProposalVariantTest(unittest.TestCase):
 
 class ProjectRepositoryTest(unittest.TestCase):
     def setUp(self):
+        from sqlalchemy import event
         self.repo = ProjectRepository("sqlite:///:memory:")
+
+        @event.listens_for(self.repo.engine, "connect")
+        def _enable_fk(dbapi_connection, _):
+            dbapi_connection.execute("PRAGMA foreign_keys=ON")
 
     def test_upsert_and_snapshots(self):
         project = make_project()
