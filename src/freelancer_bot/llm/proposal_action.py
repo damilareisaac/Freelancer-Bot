@@ -42,6 +42,7 @@ class ProposalAction:
         user_skills: str = "",
         proof_context: str = "",
         style_instruction: str = "",
+        urgency_context: str = "",
     ) -> str:
         description = str(description or "")[:6000]
         extra_context = ""
@@ -61,6 +62,12 @@ class ProposalAction:
             )
         if style_instruction:
             extra_context += f"\nWriting style for this bid: {style_instruction}\n"
+        if urgency_context:
+            extra_context += (
+                "\nUrgency note: this project is marked urgent or explicitly asks "
+                "for a fast turnaround. Acknowledge that urgency naturally and "
+                "mention that you can start promptly, without overpromising.\n"
+            )
         hint = str(
             f"""
             Project title: {title}
@@ -78,7 +85,8 @@ class ProposalAction:
             - Focus on how you would approach this project, not on claiming similar past work.
             - Write in the same language as the project description.
             - Do not include a greeting, sign-off, your name, headings, markdown, emojis, or placeholders like [your rate].
-            - End with one short, relevant question or a clear next step.
+            - Include one specific, genuine question that invites the client to reply. Put it near the start when it fits naturally; otherwise end with it.
+            - If the project is urgent, address the urgency naturally and mention availability to start promptly.
             """
         )
         try:
@@ -99,6 +107,11 @@ class ProposalAction:
             if not response_text:
                 logger(to_console=True).error("Empty proposal from OpenRouter")
                 return default_proposal
+            if "?" not in response_text:
+                response_text = (
+                    response_text.rstrip()
+                    + " What would a successful first deliverable look like for you?"
+                )
             if len(response_text) > 1500:
                 logger().info(
                     f"OpenRouter response of length {len(response_text)} is too long, truncating..."

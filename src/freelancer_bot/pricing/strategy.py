@@ -91,10 +91,10 @@ class BidStrategy:
             target = min_price or q1_price or upper
         elif complexity <= 1.5:
             target = ((q1_price or median_price) + median_price) / 2
-        elif complexity >= 4:
-            fraction = min(1.0, (complexity - 3) / 2)
-            target = median_price + (q3_price - median_price) * fraction
         else:
+            # Competitive mode stays at the competitor median. Complexity is
+            # reported in the rationale but should not push us above the market
+            # median unless the user explicitly chooses premium mode.
             target = median_price or min_price or upper
 
         if lower > 0:

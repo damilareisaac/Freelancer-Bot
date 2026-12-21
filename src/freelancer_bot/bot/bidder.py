@@ -71,6 +71,7 @@ class BidProjectPage:
 
         analysis = analyze_bids(bids, self.user_id)
         analysis["risk"] = risk
+        analysis["urgent"] = self.is_urgent_project(project)
         competitor_context = format_analysis_for_prompt(analysis)
         variant = self.variant_selector.choose(project)
         proposal = self.get_proposal(
@@ -194,6 +195,12 @@ class BidProjectPage:
             user_skills=", ".join(self.project_filter.skill_display_names),
             proof_context=self.proof_selector.build_context(project),
             style_instruction=ProposalVariantSelector.instruction(variant),
+            urgency_context=(
+                "Urgent project - acknowledge urgency, availability to start promptly, "
+                "and a fast path to first deliverable."
+                if self.is_urgent_project(project)
+                else ""
+            ),
         )
         return f"Hi there,\n\n{body}\n\nKind regards,\nIsaac"
 
@@ -205,6 +212,19 @@ class BidProjectPage:
                 f"Unable to check existing bids for project {project.get('id')}: {e}"
             )
             return False
+
+    @staticmethod
+    def is_urgent_project(project: dict) -> bool:
+        urgency_keywords = (
+            "urgent", "asap", "as soon as possible", "immediately",
+            "tight deadline", "fast turnaround", "right away",
+        )
+        text = f"{project.get('title') or ''} {project.get('description') or ''}".lower()
+        return bool(
+            project.get("urgent")
+            or (project.get("upgrades") or {}).get("urgent")
+            or any(word in text for word in urgency_keywords)
+        )
 
     @staticmethod
     def is_open(project: dict) -> bool:

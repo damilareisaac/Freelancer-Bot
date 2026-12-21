@@ -9,15 +9,17 @@ VARIANTS = {
     ),
     "mini_plan": (
         "Use a compact 3-step plan in plain sentences, showing exactly how you "
-        "would move from requirements to delivery. Keep it natural, not bullet-heavy."
+        "would move from requirements to delivery. Keep it natural, not bullet-heavy, "
+        "and include one relevant question to invite a reply."
     ),
     "direct_recommendation": (
         "Lead with a clear recommendation for how to solve the project, explain "
-        "why that approach fits, and end with a focused next step."
+        "why that approach fits, and include one focused question to invite a reply."
     ),
     "concise_proof": (
         "Keep it short and specific. If verified portfolio context is provided and "
-        "clearly relevant, reference one real example naturally; otherwise focus on approach."
+        "clearly relevant, reference one real example naturally; otherwise focus on "
+        "approach. Include one relevant question to start a conversation."
     ),
 }
 

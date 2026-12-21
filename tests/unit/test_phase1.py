@@ -154,7 +154,7 @@ class ScopeAndRiskTest(unittest.TestCase):
             "priced_bids": 4,
         }
         decision = BidStrategy().decide(price, analysis, complex_project)
-        self.assertGreater(decision.amount, 400)
+        self.assertEqual(decision.amount, 400)
         self.assertGreaterEqual(decision.period, 12)
 
     def test_risk_scorer_flags_off_platform_terms(self):

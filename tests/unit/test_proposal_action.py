@@ -66,7 +66,7 @@ class ProposalActionTest(unittest.TestCase):
 
         client = MagicMock()
         client.chat.completions.create.return_value = self.make_chat_response(
-            "I can build this."
+            "I can build this. What is your first priority?"
         )
         with patch.object(action, "get_client", return_value=client):
             result = action.get_proposal(
@@ -76,9 +76,10 @@ class ProposalActionTest(unittest.TestCase):
                 user_skills="Python, Django",
                 proof_context="Relevant portfolio item: BI Dashboard",
                 style_instruction="Use a compact 3-step plan.",
+                urgency_context="Urgent project - acknowledge urgency.",
             )
 
-        self.assertEqual(result, "I can build this.")
+        self.assertEqual(result, "I can build this. What is your first priority?")
         client.chat.completions.create.assert_called_once()
         kwargs = client.chat.completions.create.call_args.kwargs
         self.assertEqual(kwargs["model"], "test-model")
@@ -95,6 +96,18 @@ class ProposalActionTest(unittest.TestCase):
         self.assertIn("Python, Django", prompt)
         self.assertIn("BI Dashboard", prompt)
         self.assertIn("compact 3-step plan", prompt)
+        self.assertIn("marked urgent", prompt)
+
+    def test_missing_question_is_added(self):
+        action = ProposalAction()
+        client = MagicMock()
+        client.chat.completions.create.return_value = self.make_chat_response(
+            "I can build this for you."
+        )
+        with patch.object(action, "get_client", return_value=client):
+            result = action.get_proposal("Build a CSV report tool")
+        self.assertIn("?", result)
+        self.assertIn("I can build this for you.", result)
 
     def test_empty_response_falls_back_to_default(self):
         action = ProposalAction()
