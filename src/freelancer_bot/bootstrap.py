@@ -33,7 +33,7 @@ class FreelancerContext:
         return self
 
     def __exit__(self, exc_type, exc_value, trace) -> bool:
-        if exc_type:
+        if exc_type and not issubclass(exc_type, (KeyboardInterrupt, SystemExit)):
             logger().exception(f"{trace}")
         logger().info("Exiting Freelancer API context")
         return False
