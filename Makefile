@@ -1,29 +1,28 @@
 .PHONY: install test compile check dry-run run migrate format lint
 
 install:
-	pip install -r requirements.txt
-	pip install --no-deps -e .
+	poetry install
 
 test:
-	python -m unittest discover -s tests -t . -v
+	poetry run python -m unittest discover -s tests -t . -v
 
 compile:
-	python -m compileall -q src tests
+	poetry run python -m compileall -q src tests
 
 check:
-	fln-check
+	poetry run fln-check
 
 dry-run:
-	DRY_RUN=true fln-bot
+	DRY_RUN=true poetry run fln-bot
 
 run:
-	fln-bot
+	poetry run fln-bot
 
 migrate:
-	alembic upgrade head
+	poetry run alembic upgrade head
 
 format:
-	black src tests
+	poetry run black src tests
 
 lint:
-	ruff check src tests
+	poetry run ruff check src tests

@@ -20,10 +20,8 @@ src/freelancer_bot/
 ## Setup
 
 ```bash
-python -m venv .venv
-source .venv/bin/activate
-pip install -r requirements.txt
-pip install --no-deps -e .
+pip install poetry==2.5.3
+poetry install
 cp .env.example .env
 ```
 
@@ -55,19 +53,19 @@ alembic upgrade head
 ## Commands
 
 ```bash
-fln-check                         # Safe API/OAuth smoke test
-DRY_RUN=true fln-bot              # Dry run; no live bids or NDAs
-fln-bot                           # Live bot loop
-fln-manage sync                   # Sync bid outcomes
-fln-manage list                   # List your bids
-fln-manage analytics              # Win rate and variant analytics
-fln-manage tracked                # List Postgres-tracked projects
-fln-manage tracked-summary        # Project tracking summary
-fln-manage dry-runs               # Review dry-run proposals
-fln-manage inbox                  # Show message threads
-fln-manage draft-reply THREAD_ID  # Draft a reply with DeepSeek
-fln-manage follow-ups --hours 24  # Bids due for follow-up
-fln-manage profile-audit          # Audit profile completeness
+poetry run fln-check                         # Safe API/OAuth smoke test
+DRY_RUN=true poetry run fln-bot              # Dry run; no live bids or NDAs
+poetry run fln-bot                           # Live bot loop
+poetry run fln-manage sync                   # Sync bid outcomes
+poetry run fln-manage list                   # List your bids
+poetry run fln-manage analytics              # Win rate and variant analytics
+poetry run fln-manage tracked                # List Postgres-tracked projects
+poetry run fln-manage tracked-summary        # Project tracking summary
+poetry run fln-manage dry-runs               # Review dry-run proposals
+poetry run fln-manage inbox                  # Show message threads
+poetry run fln-manage draft-reply THREAD_ID  # Draft a reply with DeepSeek
+poetry run fln-manage follow-ups --hours 24  # Bids due for follow-up
+poetry run fln-manage profile-audit          # Audit profile completeness
 ```
 
 Legacy wrappers `python main.py`, `python check_api.py`, and `python manage_bids.py` still work after installation.

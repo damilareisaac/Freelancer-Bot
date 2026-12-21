@@ -1,20 +1,21 @@
 FROM python:3.12-slim
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
-    PYTHONUNBUFFERED=1
+    PYTHONUNBUFFERED=1 \
+    POETRY_VERSION=2.5.3 \
+    POETRY_VIRTUALENVS_CREATE=false
 
 WORKDIR /app
 
 RUN apt-get update \
     && apt-get install -y --no-install-recommends gcc libpq-dev \
-    && rm -rf /var/lib/apt/lists/*
+    && rm -rf /var/lib/apt/lists/* \
+    && pip install --no-cache-dir poetry==${POETRY_VERSION}
 
-COPY requirements.txt pyproject.toml README.md ./
-RUN pip install --no-cache-dir -r requirements.txt
-
+COPY pyproject.toml poetry.lock README.md ./
 COPY src ./src
 COPY alembic.ini ./
 COPY migrations ./migrations
-RUN pip install --no-cache-dir --no-deps -e .
+RUN poetry install --no-interaction --no-ansi --only main
 
 CMD ["fln-bot"]

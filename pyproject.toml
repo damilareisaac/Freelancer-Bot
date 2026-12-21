@@ -1,28 +1,20 @@
 [build-system]
-requires = ["setuptools>=68", "wheel"]
-build-backend = "setuptools.build_meta"
+requires = ["poetry-core>=2.0.0"]
+build-backend = "poetry.core.masonry.api"
 
 [project]
 name = "freelancer-bot"
 version = "0.2.0"
 description = "Freelancer.com API bidding bot with competitor analysis, risk scoring, and learning loop"
 readme = "README.md"
-requires-python = ">=3.10"
+requires-python = ">=3.10,<4.0"
 dependencies = [
     "python-dotenv==1.2.4",
     "requests==2.34.2",
     "openai==3.74.1",
-    "sqlalchemy==2.1.10",
+    "sqlalchemy==2.0.59",
     "psycopg2==2.9.13",
     "alembic==1.20.1",
-]
-
-[project.optional-dependencies]
-dev = [
-    "pytest==9.2.0",
-    "ruff==0.17.8",
-    "black==26.12.0",
-    "pre-commit==4.7.0",
 ]
 
 [project.scripts]
@@ -30,8 +22,14 @@ fln-bot = "freelancer_bot.cli.run_bot:main"
 fln-check = "freelancer_bot.cli.check_api:main"
 fln-manage = "freelancer_bot.cli.manage_bids:main"
 
-[tool.setuptools.packages.find]
-where = ["src"]
+[tool.poetry]
+packages = [{ include = "freelancer_bot", from = "src" }]
+
+[tool.poetry.group.dev.dependencies]
+pytest = "==9.2.0"
+ruff = "==0.17.8"
+black = "==25.12.0"
+pre-commit = "==4.6.0"
 
 [tool.black]
 line-length = 88
