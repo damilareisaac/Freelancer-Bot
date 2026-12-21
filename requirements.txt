@@ -3,3 +3,4 @@ requests==2.34.2
 openai==3.74.1
 sqlalchemy==2.1.10
 psycopg2==2.9.13
+alembic==1.20.1

@@ -1,0 +1,13 @@
+.git
+.github
+.venv
+venv
+__pycache__
+*.py[cod]
+.env
+*.log
+bid_cache.json
+bid_history.db
+.pytest_cache
+.mypy_cache
+.ruff_cache
