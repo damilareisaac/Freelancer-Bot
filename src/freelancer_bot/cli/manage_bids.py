@@ -11,6 +11,7 @@ from freelancer_bot.bootstrap import FreelancerContext
 from freelancer_bot.storage.bid_history import BidHistoryStore
 from freelancer_bot.storage.bid_manager import BidManager
 from freelancer_bot.analysis.competitor import analyze_bids, format_analysis_for_prompt
+from freelancer_bot.analysis.bid_insights import analyze_bid_history
 from freelancer_bot.storage.project_repository import ProjectRepository
 from freelancer_bot.llm.message_assistant import MessageAssistant
 from freelancer_bot.bot.profile_audit import audit_profile
@@ -49,6 +50,7 @@ def build_parser():
     p_hist.add_argument("--limit", type=int, default=20)
 
     sub.add_parser("analytics", help="Show learning-loop analytics")
+    sub.add_parser("insights", help="Review bid and proposal performance")
 
     p_user = sub.add_parser("user", help="Show a user profile")
     p_user.add_argument("user_id", type=int)
@@ -141,6 +143,8 @@ def main():
             print(json.dumps(store.list_bids(args.limit), indent=2, default=str))
         elif args.command == "analytics":
             print(json.dumps(store.analytics(), indent=2, default=str))
+        elif args.command == "insights":
+            print(json.dumps(analyze_bid_history(store.list_bids(limit=10000)), indent=2, default=str))
         elif args.command == "user":
             print(json.dumps(manager.user_profile(args.user_id), indent=2, default=str))
         elif args.command == "dry-runs":

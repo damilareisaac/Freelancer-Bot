@@ -1,8 +1,12 @@
 from functools import partial
 import json
-import re
 from openai import OpenAI
 
+from freelancer_bot.analysis.proposal_quality import (
+    AI_CLICHES,
+    evaluate_proposal,
+    unverified_personal_claim,
+)
 from freelancer_bot.config import Settings
 from freelancer_bot.logging_config import get_logger
 
@@ -10,43 +14,6 @@ logger = partial(get_logger, __name__)
 default_proposal = """I have read through your project description,\
 I can help you complete the project. I will be looking forward to hearing from you \
 to discuss it further."""
-
-
-LOCATION_CLAIM_TERMS = (
-    "europe", "european union", "usa", "u.s.", "united states", "uk",
-    "united kingdom", "canada", "australia", "germany", "france", "spain",
-    "italy", "netherlands", "portugal", "poland", "sweden", "norway",
-    "denmark", "ireland", "switzerland", "austria", "belgium", "finland",
-    "greece", "israel", "india", "pakistan", "philippines", "kenya",
-    "south africa", "uae", "dubai", "singapore", "nigeria", "africa",
-)
-LANGUAGE_CLAIM_TERMS = {
-    "english", "spanish", "french", "german", "portuguese", "arabic",
-    "persian", "farsi", "chinese", "hindi", "russian", "italian", "dutch",
-    "turkish", "greek", "hebrew", "japanese", "korean",
-}
-
-
-def _unverified_personal_claim(text, proof_context):
-    context = (proof_context or "").lower()
-    lower = text.lower()
-    location_match = re.search(
-        r"\b(?:based|located|living|residing)\s+in\s+([a-z][a-z .'-]{1,30})",
-        lower,
-    )
-    if location_match:
-        phrase = location_match.group(1)
-        for region in LOCATION_CLAIM_TERMS:
-            if region in phrase and region not in context:
-                return region
-    for match in re.finditer(
-        r"\b(?:fluent\s+in|native\s+(?:speaker\s+of\s+)?|mother\s+tongue\s*(?:is\s+)?)([a-z]+)\b",
-        lower,
-    ):
-        language = match.group(1)
-        if language in LANGUAGE_CLAIM_TERMS and language not in context:
-            return language
-    return None
 
 
 class ProposalAction:
@@ -115,11 +82,12 @@ class ProposalAction:
             Write the body of a bid proposal from Isaac, an experienced software and AI engineer.
 
             Guidelines:
-            - Sound like a real person, not a template or sales pitch.
-            - Show you read the project by referencing its specific goal or constraints.
-            - Briefly explain how you would approach it and what the client gets.
-            - Keep it concise: 70-120 words.
+            - Sound like a busy senior engineer writing a direct reply, not an AI assistant or salesperson.
+            - Use natural contractions where they fit (I'm, I'd) and vary sentence length.
+            - Reference one concrete detail from the project and briefly explain your approach.
+            - Keep it concise: 70-120 words, plain text only, no bullet lists or markdown.
             - Be honest and specific. Never claim past projects, clients, years of experience, or domain history. Do not invent metrics or tools.
+            - Avoid AI/corporate phrases such as "I'd love to", "leverage", "seamless", "robust", "comprehensive", "passionate", "proven track record", or "look no further". Do not start with "I can help" or "I understand".
             - Focus on how you would approach this project, not on claiming similar past work.
             - Write in the same language as the project description.
             - Do not include a greeting, sign-off, your name, headings, markdown, emojis, or placeholders like [your rate].
@@ -146,15 +114,20 @@ class ProposalAction:
             if not response_text:
                 logger(to_console=True).error("Empty proposal from OpenRouter")
                 return default_proposal
-            claim = _unverified_personal_claim(response_text, proof_context)
-            if claim:
+            issues = evaluate_proposal(
+                response_text,
+                proof_context=proof_context,
+                urgent=bool(urgency_context),
+            )
+            if issues:
                 logger(to_console=True).error(
-                    f"Proposal contained unverified personal claim ({claim}); retrying once"
+                    f"Proposal failed quality check ({', '.join(issues)}); retrying once"
                 )
                 retry_hint = hint + (
-                    "\nCRITICAL: Do not mention any location, country, nationality, "
-                    "native language, fluency, citizenship, visa, or work authorization "
-                    "unless it is explicitly present in Verified profile context."
+                    "\nFix these issues in the rewrite: " + ", ".join(issues) + ". "
+                    "Write as a real engineer in plain text. Include one specific question. "
+                    "Do not make unverified location, language, visa, or experience claims. "
+                    "Avoid these phrases: " + ", ".join(AI_CLICHES[:12]) + "."
                 )
                 retry = self.get_client().chat.completions.create(
                     model=self.model,
@@ -166,15 +139,26 @@ class ProposalAction:
                         {"role": "user", "content": retry_hint},
                     ],
                     max_tokens=500,
-                    temperature=0.3,
+                    temperature=0.4,
                     extra_body={"reasoning": {"enabled": False}},
                 )
                 response_text = (retry.choices[0].message.content or "").strip()
-                if not response_text or _unverified_personal_claim(response_text, proof_context):
-                    response_text = (
-                        "I can help with this project and would start by clarifying "
-                        "the requirements and priorities."
+                if not response_text or evaluate_proposal(
+                    response_text,
+                    proof_context=proof_context,
+                    urgent=bool(urgency_context),
+                ):
+                    fallback = (
+                        "I'd start by clarifying the key requirements, then break the work "
+                        "into clear milestones so you can review progress early. "
+                        "What would a successful first deliverable look like for you?"
                     )
+                    if urgency_context:
+                        fallback = (
+                            "I can start promptly and focus first on the most urgent piece. "
+                            "What would you like completed in the first milestone?"
+                        )
+                    response_text = fallback
             if "?" not in response_text:
                 response_text = (
                     response_text.rstrip()

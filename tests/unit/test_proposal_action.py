@@ -66,7 +66,9 @@ class ProposalActionTest(unittest.TestCase):
 
         client = MagicMock()
         client.chat.completions.create.return_value = self.make_chat_response(
-            "I can build this. What is your first priority?"
+            "I can build this integration and start promptly. I'll review the CSV format, "
+            "handle edge cases, and deliver a clear summary for your team. "
+            "What is your first priority?"
         )
         with patch.object(action, "get_client", return_value=client):
             result = action.get_proposal(
@@ -79,7 +81,8 @@ class ProposalActionTest(unittest.TestCase):
                 urgency_context="Urgent project - acknowledge urgency.",
             )
 
-        self.assertEqual(result, "I can build this. What is your first priority?")
+        self.assertIn("I can build this integration", result)
+        self.assertIn("?", result)
         client.chat.completions.create.assert_called_once()
         kwargs = client.chat.completions.create.call_args.kwargs
         self.assertEqual(kwargs["model"], "test-model")
@@ -98,16 +101,25 @@ class ProposalActionTest(unittest.TestCase):
         self.assertIn("compact 3-step plan", prompt)
         self.assertIn("marked urgent", prompt)
 
-    def test_missing_question_is_added(self):
+    def test_missing_question_is_added_after_retry(self):
         action = ProposalAction()
         client = MagicMock()
-        client.chat.completions.create.return_value = self.make_chat_response(
-            "I can build this for you."
-        )
+        client.chat.completions.create.side_effect = [
+            self.make_chat_response(
+                "I can build this report tool for your team and deliver the summary "
+                "with clear formatting and careful handling of edge cases."
+            ),
+            self.make_chat_response(
+                "I can build this report tool for your team and deliver the summary "
+                "with clear formatting and careful handling of edge cases. "
+                "What is your first priority?"
+            ),
+        ]
         with patch.object(action, "get_client", return_value=client):
             result = action.get_proposal("Build a CSV report tool")
+        self.assertEqual(client.chat.completions.create.call_count, 2)
         self.assertIn("?", result)
-        self.assertIn("I can build this for you.", result)
+        self.assertIn("I can build this report tool", result)
 
     def test_empty_response_falls_back_to_default(self):
         action = ProposalAction()
