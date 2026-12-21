@@ -1,5 +1,9 @@
 import argparse
+import csv
+import sqlite3
+import io
 import json
+import sys
 
 from dotenv import load_dotenv
 
@@ -66,6 +70,14 @@ def build_parser():
 
     p_follow = sub.add_parser("follow-ups", help="Show bids due for follow-up")
     p_follow.add_argument("--hours", type=int, default=24)
+    p_follow.add_argument("--draft", action="store_true")
+
+    p_export = sub.add_parser("export", help="Export bid history")
+    p_export.add_argument("--format", choices=["csv", "json"], default="csv")
+    p_export.add_argument("--output")
+
+    p_import = sub.add_parser("import-history", help="Import legacy SQLite bid history into Postgres")
+    p_import.add_argument("--path", default="bid_history.db")
 
     sub.add_parser("profile-audit", help="Audit profile completeness and positioning")
     return parser
@@ -141,7 +153,40 @@ def main():
             print(assistant.draft_reply(args.thread_id, args.limit))
         elif args.command == "follow-ups":
             assistant = MessageAssistant(fln.client, fln.user_id)
-            print(json.dumps(assistant.follow_up_candidates(store, args.hours), indent=2, default=str))
+            candidates = assistant.follow_up_candidates(store, args.hours)
+            if args.draft:
+                for item in candidates:
+                    item["draft"] = assistant.draft_follow_up(item)
+            print(json.dumps(candidates, indent=2, default=str))
+        elif args.command == "import-history":
+            connection = sqlite3.connect(args.path)
+            connection.row_factory = sqlite3.Row
+            try:
+                rows = [dict(row) for row in connection.execute("SELECT * FROM bids").fetchall()]
+            finally:
+                connection.close()
+            print(f"Imported {store.import_rows(rows)} rows from {args.path}")
+        elif args.command == "export":
+            rows = store.list_bids(limit=10000)
+            if args.format == "json":
+                text = json.dumps(rows, indent=2, default=str)
+            else:
+                output = io.StringIO()
+                fieldnames = sorted({key for row in rows for key in row.keys()})
+                writer = csv.DictWriter(output, fieldnames=fieldnames)
+                writer.writeheader()
+                for row in rows:
+                    item = dict(row)
+                    if isinstance(item.get("competitor_stats"), (dict, list)):
+                        item["competitor_stats"] = json.dumps(item["competitor_stats"])
+                    writer.writerow(item)
+                text = output.getvalue()
+            if args.output:
+                with open(args.output, "w", encoding="utf-8") as handle:
+                    handle.write(text)
+                print(f"Exported {len(rows)} rows to {args.output}")
+            else:
+                sys.stdout.write(text)
         elif args.command == "profile-audit":
             print(json.dumps(audit_profile(fln.client, fln.user_id), indent=2, default=str))
         elif args.command in {"tracked", "tracked-summary"}:

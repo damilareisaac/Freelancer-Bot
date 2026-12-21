@@ -23,15 +23,43 @@ VARIANTS = {
 
 
 class ProposalVariantSelector:
-    def __init__(self, forced=None):
+    def __init__(self, forced=None, history_store=None):
         value = forced if forced is not None else Settings.from_env().bid_proposal_variant
         self.forced = str(value).strip() or None
+        self.history_store = history_store
         self.random = random.Random()
+
+    @staticmethod
+    def _weights(by_variant):
+        keys = list(VARIANTS)
+        weights = []
+        for key in keys:
+            stats = by_variant.get(key) or {}
+            counts = stats.get("status_counts") or {}
+            score = (
+                1.0
+                + 3.0 * counts.get("awarded", 0)
+                + 2.0 * counts.get("shortlisted", 0)
+                + 0.5 * counts.get("pending", 0)
+                - 1.0 * counts.get("rejected", 0)
+            )
+            weights.append(max(0.25, score))
+        return keys, weights
 
     def choose(self, project=None):
         if self.forced in VARIANTS:
             return self.forced
         keys = list(VARIANTS)
+        if self.history_store:
+            try:
+                analytics = self.history_store.analytics()
+                by_variant = analytics.get("by_variant") or {}
+                if by_variant:
+                    keys, weights = self._weights(by_variant)
+                    if weights != [1.0] * len(weights):
+                        return self.random.choices(keys, weights=weights)[0]
+            except Exception:
+                pass
         project_id = (project or {}).get("id")
         if project_id is not None:
             return keys[int(project_id) % len(keys)]

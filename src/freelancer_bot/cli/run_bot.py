@@ -39,7 +39,7 @@ def main():
             proof_selector=ProofSelector.from_client(
                 freelancer.client, freelancer.user_id
             ),
-            variant_selector=ProposalVariantSelector(),
+            variant_selector=ProposalVariantSelector(history_store=history_store),
             bid_guard=bid_guard,
         )
         bid_manager = BidManager(freelancer.client, freelancer.user_id, history_store)

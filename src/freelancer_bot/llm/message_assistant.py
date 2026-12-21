@@ -42,6 +42,16 @@ class MessageAssistant:
             lines.append(f"{sender}: {text[:1000]}")
         return self.llm.draft_reply("\n".join(lines), project_title=project_title)
 
+    def draft_follow_up(self, candidate):
+        title = candidate.get("title") or "the project"
+        age = candidate.get("age_hours")
+        prompt = (
+            f"Write a brief, polite follow-up message about my bid on '{title}' "
+            f"sent {age} hours ago. Mention I remain interested and ask whether "
+            "they need any clarification. Plain text only, no placeholders."
+        )
+        return self.llm.draft_reply(prompt, project_title=title)
+
     def follow_up_candidates(self, store, hours=24):
         now = datetime.now(timezone.utc)
         results = []

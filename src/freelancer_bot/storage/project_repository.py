@@ -82,6 +82,26 @@ class ProjectSnapshot(Base):
     upgrades = Column(JSONType)
 
 
+class BidRecord(Base):
+    __tablename__ = "bid_history"
+    id = Column(BigIntPK, primary_key=True, autoincrement=True)
+    bid_id = Column(BigInteger, unique=True, nullable=True)
+    project_id = Column(BigInteger, nullable=True, index=True)
+    project_url = Column(Text)
+    title = Column(Text)
+    amount = Column(Float)
+    period = Column(Integer)
+    milestone_percentage = Column(Float)
+    proposal = Column(Text)
+    strategy = Column(Text)
+    variant = Column(String(50), nullable=True)
+    competitor_stats = Column(JSONType)
+    status = Column(String(50), nullable=False, default="pending", index=True)
+    error = Column(Text, nullable=True)
+    created_at = Column(DateTime(timezone=True), nullable=False, index=True)
+    updated_at = Column(DateTime(timezone=True), nullable=False)
+
+
 class ProjectRepository:
     def __init__(self, database_url):
         self.engine = create_engine(database_url, pool_pre_ping=True)

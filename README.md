@@ -38,7 +38,7 @@ FREELANCER_PHONE=...
 FREELANCER_COUNTRY=...
 ```
 
-Optional Postgres tracking:
+Postgres stores tracked projects, search runs, snapshots, and bid history:
 
 ```dotenv
 DATABASE_URL=postgresql+psycopg2://postgres:postgres@localhost:5432/freelancer_bot
@@ -47,7 +47,13 @@ DATABASE_URL=postgresql+psycopg2://postgres:postgres@localhost:5432/freelancer_b
 Use RDS for an always-on bot; only the URL changes. Run migrations:
 
 ```bash
-alembic upgrade head
+poetry run alembic upgrade head
+```
+
+Legacy SQLite history can be imported once with:
+
+```bash
+poetry run fln-manage import-history --path bid_history.db
 ```
 
 ## Commands
@@ -65,6 +71,10 @@ poetry run fln-manage dry-runs               # Review dry-run proposals
 poetry run fln-manage inbox                  # Show message threads
 poetry run fln-manage draft-reply THREAD_ID  # Draft a reply with DeepSeek
 poetry run fln-manage follow-ups --hours 24  # Bids due for follow-up
+poetry run fln-manage follow-ups --draft     # Include draft follow-up messages
+poetry run fln-manage export --format csv --output bids.csv
+poetry run fln-manage export --format json
+poetry run fln-manage import-history --path bid_history.db
 poetry run fln-manage profile-audit          # Audit profile completeness
 ```
 
@@ -119,3 +129,19 @@ make migrate
 pre-commit install
 pre-commit run --all-files
 ```
+
+## Local macOS scheduler
+
+To run the bot continuously in the background with `launchd`:
+
+```bash
+./scripts/install_launchd.sh
+```
+
+Logs go to `launchd.out.log` and `launchd.err.log`. Stop it with:
+
+```bash
+launchctl unload -w ~/Library/LaunchAgents/com.isaac.freelancer-bot.plist
+```
+
+Make sure `DRY_RUN` and bid safety limits are configured in `.env` before enabling the scheduler.
