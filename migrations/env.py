@@ -1,18 +1,25 @@
 from logging.config import fileConfig
 
 from alembic import context
+from dotenv import load_dotenv
 from sqlalchemy import engine_from_config, pool
 
 from freelancer_bot.config import Settings
 from freelancer_bot.storage.project_repository import Base
+
+load_dotenv(".env")
 
 config = context.config
 if config.config_file_name is not None:
     fileConfig(config.config_file_name)
 
 database_url = Settings.from_env().database_url
-if database_url:
-    config.set_main_option("sqlalchemy.url", database_url)
+if not database_url:
+    raise RuntimeError(
+        "DATABASE_URL is not set. Add it to .env before running Alembic, for example:\n"
+        "DATABASE_URL=postgresql+psycopg2://<user>@localhost:5432/freelancer_bot"
+    )
+config.set_main_option("sqlalchemy.url", database_url)
 
 target_metadata = Base.metadata
 
