@@ -112,6 +112,17 @@ class BidProjectPage:
                 milestone_percentage=decision.milestone_percentage,
             )
         except FreelancerApiError as e:
+            message = f"{e} {getattr(e, 'error_code', '')}".lower()
+            quota_words = (
+                "bid limit", "bid quota", "available bid", "no more bids",
+                "out of bids", "bid credit", "exceeded your bid",
+                "bid count limit", "monthly bid",
+            )
+            if any(word in message for word in quota_words):
+                logger(to_console=True).error(
+                    f"Freelancer bid quota appears exhausted on {link}: {e}"
+                )
+                return "quota_exhausted"
             logger(to_console=True).info(f"Unable to place bid on {link}: {e}")
             self.proposal_action.update_bid_cache(link, proposal)
             if self.history_store:

@@ -71,6 +71,11 @@ def main():
                             "Bid safety limit reached; stopping this cycle"
                         )
                         break
+                    if result == "quota_exhausted":
+                        logger(to_console=True).info(
+                            "Bid quota exhausted; stopping this cycle"
+                        )
+                        break
                     if project_id is not None:
                         seen_projects[int(project_id)] = time.time()
                 except Exception as e:
