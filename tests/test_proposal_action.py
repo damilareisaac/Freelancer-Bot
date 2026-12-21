@@ -74,6 +74,8 @@ class ProposalActionTest(unittest.TestCase):
                 title="CSV Tool",
                 competitor_context="Competitor median price: 350",
                 user_skills="Python, Django",
+                proof_context="Relevant portfolio item: BI Dashboard",
+                style_instruction="Use a compact 3-step plan.",
             )
 
         self.assertEqual(result, "I can build this.")
@@ -91,6 +93,8 @@ class ProposalActionTest(unittest.TestCase):
         self.assertIn("CSV Tool", prompt)
         self.assertIn("Competitor median price: 350", prompt)
         self.assertIn("Python, Django", prompt)
+        self.assertIn("BI Dashboard", prompt)
+        self.assertIn("compact 3-step plan", prompt)
 
     def test_empty_response_falls_back_to_default(self):
         action = ProposalAction()

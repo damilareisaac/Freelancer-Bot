@@ -7,6 +7,7 @@ from context import FreelancerContext
 from services.bid_history import BidHistoryStore
 from services.bid_manager import BidManager
 from services.competitor_analysis import analyze_bids, format_analysis_for_prompt
+from services.project_repository import ProjectRepository
 
 load_dotenv(".env")
 
@@ -47,6 +48,10 @@ def build_parser():
 
     p_user = sub.add_parser("user", help="Show a user profile")
     p_user.add_argument("user_id", type=int)
+
+    p_tracked = sub.add_parser("tracked", help="List tracked projects from Postgres")
+    p_tracked.add_argument("--limit", type=int, default=50)
+    sub.add_parser("tracked-summary", help="Summarize tracked projects")
     return parser
 
 
@@ -109,6 +114,14 @@ def main():
             print(json.dumps(store.analytics(), indent=2, default=str))
         elif args.command == "user":
             print(json.dumps(manager.user_profile(args.user_id), indent=2, default=str))
+        elif args.command in {"tracked", "tracked-summary"}:
+            repo = ProjectRepository.from_env()
+            if repo is None:
+                print("DATABASE_URL is not set; project tracking is disabled")
+            elif args.command == "tracked":
+                print(json.dumps(repo.list_projects(args.limit), indent=2, default=str))
+            else:
+                print(json.dumps(repo.summary(), indent=2, default=str))
 
 
 if __name__ == "__main__":

@@ -41,6 +41,7 @@ class BidHistoryStore:
                     milestone_percentage REAL,
                     proposal TEXT,
                     strategy TEXT,
+                    variant TEXT,
                     competitor_stats TEXT,
                     status TEXT NOT NULL DEFAULT 'pending',
                     error TEXT,
@@ -49,6 +50,12 @@ class BidHistoryStore:
                 )
                 """
             )
+            columns = {
+                row[1]
+                for row in connection.execute("PRAGMA table_info(bids)").fetchall()
+            }
+            if "variant" not in columns:
+                connection.execute("ALTER TABLE bids ADD COLUMN variant TEXT")
 
     @staticmethod
     def _now() -> str:
@@ -73,7 +80,7 @@ class BidHistoryStore:
         return "pending"
 
 
-    def record_bid(self, project, proposal, decision, analysis, bid, project_url=""):
+    def record_bid(self, project, proposal, decision, analysis, bid, project_url="", variant=""):
         now = self._now()
         values = (
             bid.get("id"),
@@ -85,6 +92,7 @@ class BidHistoryStore:
             decision.milestone_percentage,
             proposal,
             decision.rationale,
+            variant,
             json.dumps(analysis or {}),
             "pending",
             None,
@@ -94,10 +102,10 @@ class BidHistoryStore:
         sql = (
             "INSERT OR REPLACE INTO bids "
             "(bid_id, project_id, project_url, title, amount, period, "
-            "milestone_percentage, proposal, strategy, competitor_stats, "
+            "milestone_percentage, proposal, strategy, variant, competitor_stats, "
             "status, error, created_at, updated_at) "
             "VALUES (:bid_id, :project_id, :project_url, :title, :amount, "
-            ":period, :milestone, :proposal, :strategy, :stats, :status, "
+            ":period, :milestone, :proposal, :strategy, :variant, :stats, :status, "
             ":error, :created, :updated)"
         )
         params = {
@@ -105,22 +113,22 @@ class BidHistoryStore:
             "project_url": values[2], "title": values[3],
             "amount": values[4], "period": values[5],
             "milestone": values[6], "proposal": values[7],
-            "strategy": values[8], "stats": values[9],
-            "status": values[10], "error": values[11],
-            "created": values[12], "updated": values[13],
+            "strategy": values[8], "variant": values[9],
+            "stats": values[10], "status": values[11], "error": values[12],
+            "created": values[13], "updated": values[14],
         }
         with self._connection() as connection:
             connection.execute(sql, params)
 
-    def record_failed_attempt(self, project, error_text, decision, analysis=None, project_url=""):
+    def record_failed_attempt(self, project, error_text, decision, analysis=None, project_url="", variant=""):
         now = self._now()
         sql = (
             "INSERT INTO bids "
             "(project_id, project_url, title, amount, period, "
-            "milestone_percentage, proposal, strategy, competitor_stats, "
+            "milestone_percentage, proposal, strategy, variant, competitor_stats, "
             "status, error, created_at, updated_at) "
             "VALUES (:project_id, :project_url, :title, :amount, :period, "
-            ":milestone, :proposal, :strategy, :stats, :status, :error, "
+            ":milestone, :proposal, :strategy, :variant, :stats, :status, :error, "
             ":created, :updated)"
         )
         params = {
@@ -132,6 +140,7 @@ class BidHistoryStore:
             "milestone": getattr(decision, "milestone_percentage", None),
             "proposal": "",
             "strategy": getattr(decision, "rationale", ""),
+            "variant": variant,
             "stats": json.dumps(analysis or {}),
             "status": "failed",
             "error": str(error_text)[:1000],
@@ -170,10 +179,10 @@ class BidHistoryStore:
                 sql = (
                     "INSERT OR IGNORE INTO bids "
                     "(bid_id, project_id, project_url, title, amount, period, "
-                    "milestone_percentage, proposal, strategy, competitor_stats, "
+                    "milestone_percentage, proposal, strategy, variant, competitor_stats, "
                     "status, error, created_at, updated_at) VALUES "
                     "(:bid_id, :project_id, :url, :title, :amount, :period, "
-                    ":milestone, :proposal, :strategy, :stats, :status, :error, "
+                    ":milestone, :proposal, :strategy, :variant, :stats, :status, :error, "
                     ":created, :updated)"
                 )
                 params = {
@@ -183,7 +192,7 @@ class BidHistoryStore:
                     "amount": bid.get("amount"), "period": bid.get("period"),
                     "milestone": bid.get("milestone_percentage"),
                     "proposal": bid.get("description") or "",
-                    "strategy": "synced", "stats": "{}",
+                    "strategy": "synced", "variant": None, "stats": "{}",
                     "status": status, "error": None,
                     "created": now, "updated": now,
                 }
@@ -214,9 +223,23 @@ class BidHistoryStore:
         win_rate = (
             round(counts.get("awarded", 0) / decided, 3) if decided else None
         )
+        variants = {}
+        for row in rows:
+            variant = row.get("variant") or "unknown"
+            entry = variants.setdefault(variant, {"total": 0, "status_counts": {}})
+            entry["total"] += 1
+            status = row.get("status") or "unknown"
+            entry["status_counts"][status] = entry["status_counts"].get(status, 0) + 1
+        for entry in variants.values():
+            sc = entry["status_counts"]
+            decided_v = sc.get("awarded", 0) + sc.get("rejected", 0)
+            entry["win_rate"] = (
+                round(sc.get("awarded", 0) / decided_v, 3) if decided_v else None
+            )
         return {
             "total": total,
             "status_counts": counts,
             "average_amount": avg_amount,
             "win_rate": win_rate,
+            "by_variant": variants,
         }

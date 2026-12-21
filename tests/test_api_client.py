@@ -358,7 +358,9 @@ class BidProjectPageApiTest(unittest.TestCase):
 
     def test_already_bid_project_is_skipped(self):
         page = self.make_bid_page()
-        page.client.has_bid.return_value = True
+        page.client.get_project_bids.return_value = {
+            "bids": [{"bidder_id": 42, "amount": 100}]
+        }
         project = make_project()
         with patch.object(page.proposal_action, "delete_proposal_from_cache") as delete_mock:
             page.bid_project(project)

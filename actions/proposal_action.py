@@ -49,17 +49,27 @@ class ProposalAction:
         title: str = "",
         competitor_context: str = "",
         user_skills: str = "",
+        proof_context: str = "",
+        style_instruction: str = "",
     ) -> str:
         description = str(description or "")[:6000]
         extra_context = ""
         if user_skills:
             extra_context += f"\nIsaac's verified account skills: {user_skills}\n"
+        if proof_context:
+            extra_context += (
+                "\nVerified profile context (real account data only; use sparingly "
+                "and only if genuinely relevant; never invent links or metrics):\n"
+                f"{proof_context}\n"
+            )
         if competitor_context:
             extra_context += (
                 "\nCompetitor context (use only to spot patterns and gaps; "
                 "do not copy wording, mention competitors, or invent experience):\n"
                 f"{competitor_context}\n"
             )
+        if style_instruction:
+            extra_context += f"\nWriting style for this bid: {style_instruction}\n"
         hint = str(
             f"""
             Project title: {title}

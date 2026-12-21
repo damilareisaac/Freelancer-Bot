@@ -7,6 +7,8 @@ from logs import get_logger
 from services.bid_strategy import BidStrategy
 from services.competitor_analysis import analyze_bids, format_analysis_for_prompt
 from services.project_filter import ProjectFilter
+from services.proof_selector import ProofSelector
+from services.proposal_variants import ProposalVariantSelector
 
 logger = partial(get_logger, __name__)
 
@@ -28,6 +30,8 @@ class BidProjectPage:
         project_filter: ProjectFilter | None = None,
         bid_strategy: BidStrategy | None = None,
         history_store=None,
+        proof_selector: ProofSelector | None = None,
+        variant_selector: ProposalVariantSelector | None = None,
     ) -> None:
         self.client = client
         self.user_id = user_id
@@ -35,6 +39,8 @@ class BidProjectPage:
         self.project_filter = project_filter or ProjectFilter()
         self.bid_strategy = bid_strategy or BidStrategy()
         self.history_store = history_store
+        self.proof_selector = proof_selector or ProofSelector()
+        self.variant_selector = variant_selector or ProposalVariantSelector()
         self.signed_nda_projects: set[int] = set()
         self.dry_run = os.environ.get("DRY_RUN", "").strip().lower() in {
             "1",
@@ -43,37 +49,46 @@ class BidProjectPage:
             "on",
         }
 
-    def bid_project(self, project: dict) -> None:
+    def bid_project(self, project: dict) -> str:
         link = self.get_project_url(project)
         price_action = PriceAction.from_project(project)
         if not price_action.is_fit_for_bid():
-            return
+            return "skipped"
         if not self.is_open(project):
-            return
+            return "skipped"
         eligible, reason = self.project_filter.evaluate(project, price_action)
         if not eligible:
             logger(to_console=True).info(f"Skipping {link}: {reason}")
-            return
-        if self.has_existing_bid(project):
+            return "skipped"
+        bids = self.get_project_bids(project)
+        if self.contains_own_bid(bids) or (
+            len(bids) >= 100 and self.has_existing_bid(project)
+        ):
             logger(to_console=True).info(f"Already bid on {link}; skipping")
             self.proposal_action.delete_proposal_from_cache(link)
-            return
+            return "already_bid"
 
         if self.requires_nda(project) and not self.sign_nda(project):
-            return
+            return "skipped"
 
-        analysis = self.analyze_competition(project)
+        analysis = analyze_bids(bids, self.user_id)
         competitor_context = format_analysis_for_prompt(analysis)
-        proposal = self.get_proposal(project, link, competitor_context)
+        variant = self.variant_selector.choose(project)
+        proposal = self.get_proposal(
+            project,
+            link,
+            competitor_context,
+            variant,
+        )
         decision = self.bid_strategy.decide(price_action, analysis, project)
         if self.dry_run:
             logger(to_console=True).info(
                 f"[DRY RUN] Would bid {decision.amount} "
                 f"{price_action.get_currency()} for {decision.period} days "
-                f"(milestone {decision.milestone_percentage}%) on {link} "
-                f"[{decision.rationale}]"
+                f"(milestone {decision.milestone_percentage}%, variant {variant}) "
+                f"on {link} [{decision.rationale}]"
             )
-            return
+            return "dry_run"
 
         try:
             bid = self.client.place_bid(
@@ -89,47 +104,54 @@ class BidProjectPage:
             self.proposal_action.update_bid_cache(link, proposal)
             if self.history_store:
                 self.history_store.record_failed_attempt(
-                    project, str(e), decision, analysis, link
+                    project, str(e), decision, analysis, link, variant
                 )
-            return
+            return "failed"
         except Exception as e:
             logger(to_console=True).exception(f"Unable to place bid on {link}: {e}")
             self.proposal_action.update_bid_cache(link, proposal)
             if self.history_store:
                 self.history_store.record_failed_attempt(
-                    project, str(e), decision, analysis, link
+                    project, str(e), decision, analysis, link, variant
                 )
-            return
+            return "failed"
 
         logger(to_console=True).info(
-            f"Successful Bid on: {link} (bid id: {bid.get('id', 'unknown')})"
+            f"Successful Bid on: {link} (bid id: {bid.get('id', 'unknown')}, variant {variant})"
         )
         self.proposal_action.delete_proposal_from_cache(link)
         if self.history_store:
             self.history_store.record_bid(
-                project, proposal, decision, analysis, bid, link
+                project, proposal, decision, analysis, bid, link, variant
             )
+        return "bid_placed"
 
-    def analyze_competition(self, project: dict) -> dict:
+    def get_project_bids(self, project: dict) -> list[dict]:
         try:
             result = self.client.get_project_bids(
                 int(project["id"]),
                 limit=100,
                 full_description=True,
             )
-            bids = result.get("bids") or []
+            return result.get("bids") or []
         except FreelancerApiError as e:
             logger(to_console=True).error(
                 f"Unable to read bids for project {project.get('id')}: {e}"
             )
-            bids = []
-        return analyze_bids(bids, self.user_id)
+            return []
+
+    def contains_own_bid(self, bids: list[dict]) -> bool:
+        return any(
+            int(bid.get("bidder_id", 0)) == int(self.user_id)
+            for bid in bids
+        )
 
     def get_proposal(
         self,
         project: dict,
         link: str,
         competitor_context: str = "",
+        variant: str = "",
     ) -> str:
         cached_proposal = self.proposal_action.check_proposal_in_cache_for_link(link)
         if cached_proposal:
@@ -145,6 +167,8 @@ class BidProjectPage:
             title=str(project.get("title") or ""),
             competitor_context=competitor_context,
             user_skills=", ".join(self.project_filter.skill_display_names),
+            proof_context=self.proof_selector.build_context(project),
+            style_instruction=ProposalVariantSelector.instruction(variant),
         )
         return f"Hi there,\n\n{body}\n\nKind regards,\nIsaac"
 

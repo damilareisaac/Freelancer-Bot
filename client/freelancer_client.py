@@ -110,17 +110,43 @@ class FreelancerApiClient:
         )
         return data.get("result") or {}
 
+    def get_portfolios(
+        self,
+        user_id: int,
+        limit: int = 100,
+        offset: int = 0,
+    ) -> list[dict]:
+        data = self._request(
+            "GET",
+            "users/0.1/portfolios/",
+            params={"users[]": user_id, "limit": limit, "offset": offset},
+        )
+        result = data.get("result") or {}
+        portfolios = result.get("portfolios") or {}
+        return portfolios.get(str(user_id)) or portfolios.get(user_id) or []
+
+    def get_reputation(self, user_id: int, role: str = "freelancer") -> dict:
+        data = self._request(
+            "GET",
+            "users/0.1/reputations/",
+            params={"users[]": user_id, "role": role},
+        )
+        result = data.get("result") or {}
+        return result.get(str(user_id)) or result.get(user_id) or {}
+
     def search_active_projects(
         self,
         limit: int = 20,
         offset: int = 0,
         query: str = "",
+        job_ids: list[int] | None = None,
+        sort_field: str = "time_updated",
     ) -> dict:
-        params = {
+        params: dict[str, Any] = {
             "query": query,
             "limit": limit,
             "offset": offset,
-            "sort_field": "time_updated",
+            "sort_field": sort_field,
             "full_description": "true",
             "job_details": "true",
             "upgrade_details": "true",
@@ -130,6 +156,8 @@ class FreelancerApiClient:
             "user_location_details": "true",
             "user_profile_description": "true",
         }
+        if job_ids:
+            params["jobs[]"] = sorted({int(job_id) for job_id in job_ids})
         data = self._request(
             "GET",
             "projects/0.1/projects/active/",
