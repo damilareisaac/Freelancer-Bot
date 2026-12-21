@@ -1,8 +1,7 @@
 from functools import partial
 import os
 import json
-import openai
-from typing import Any
+from openai import OpenAI
 
 from logs import get_logger
 
@@ -14,40 +13,100 @@ to discuss it further."""
 
 class ProposalAction:
     def __init__(self) -> None:
-        open_ai_org_key: str = str(os.environ.get("OPEN_AI_ORG_KEY"))
-        open_ai_api_key: str = str(os.environ.get("OPEN_AI_API_KEY"))
-        openai.organization = open_ai_org_key
-        openai.api_key = open_ai_api_key
+        self.open_router_api_key: str = str(
+            os.environ.get("OPENROUTER_API_KEY") or ""
+        )
+        self.base_url: str = str(
+            os.environ.get("OPENROUTER_BASE_URL")
+            or "https://openrouter.ai/api/v1"
+        )
+        self.model: str = str(
+            os.environ.get("OPENROUTER_MODEL")
+            or "deepseek/deepseek-v4.1-flash"
+        )
+        self.site_url: str = str(os.environ.get("OPENROUTER_SITE_URL") or "")
+        self.app_name: str = str(
+            os.environ.get("OPENROUTER_APP_NAME") or "Freelancer-Bot"
+        )
         self.bid_cache_file_path = "bid_cache.json"
+        self._client = None
 
-    def get_proposal(self, description) -> str:
+    def get_client(self) -> OpenAI:
+        if self._client is None:
+            default_headers = {"X-Title": self.app_name}
+            if self.site_url:
+                default_headers["HTTP-Referer"] = self.site_url
+            self._client = OpenAI(
+                api_key=self.open_router_api_key,
+                base_url=self.base_url,
+                default_headers=default_headers,
+            )
+        return self._client
+
+    def get_proposal(
+        self,
+        description,
+        title: str = "",
+        competitor_context: str = "",
+        user_skills: str = "",
+    ) -> str:
+        description = str(description or "")[:6000]
+        extra_context = ""
+        if user_skills:
+            extra_context += f"\nIsaac's verified account skills: {user_skills}\n"
+        if competitor_context:
+            extra_context += (
+                "\nCompetitor context (use only to spot patterns and gaps; "
+                "do not copy wording, mention competitors, or invent experience):\n"
+                f"{competitor_context}\n"
+            )
         hint = str(
             f"""
-            My name is Isaac, I am an experience software and AI engineer. I can help you complete your  project stated as follows 
+            Project title: {title}
+            Project description:
             {description}
+            {extra_context}
+            Write the body of a bid proposal from Isaac, an experienced software and AI engineer.
 
+            Guidelines:
+            - Sound like a real person, not a template or sales pitch.
+            - Show you read the project by referencing its specific goal or constraints.
+            - Briefly explain how you would approach it and what the client gets.
+            - Keep it concise: 70-120 words.
+            - Be honest and specific. Never claim past projects, clients, years of experience, or domain history. Do not invent metrics or tools.
+            - Focus on how you would approach this project, not on claiming similar past work.
+            - Write in the same language as the project description.
+            - Do not include a greeting, sign-off, your name, headings, markdown, emojis, or placeholders like [your rate].
+            - End with one short, relevant question or a clear next step.
             """
         )
         try:
-            res: Any = openai.Completion.create(
-                model="gpt-3.5-turbo-instruct",
-                prompt=hint,
-                max_tokens=200,
+            res = self.get_client().chat.completions.create(
+                model=self.model,
+                messages=[
+                    {
+                        "role": "system",
+                        "content": "You write concise, natural freelance project proposals in plain text.",
+                    },
+                    {"role": "user", "content": hint},
+                ],
+                max_tokens=500,
                 temperature=0.5,
+                extra_body={"reasoning": {"enabled": False}},
             )
-            response_text = res.choices[0].text.strip()
+            response_text = (res.choices[0].message.content or "").strip()
             if not response_text:
-                logger(to_console=True).error("Empty proposal from OPENAI")
+                logger(to_console=True).error("Empty proposal from OpenRouter")
                 return default_proposal
             if len(response_text) > 1500:
                 logger().info(
-                    f"OPENAI response of lenghth {len(response_text)} is too long, truncating..."
+                    f"OpenRouter response of length {len(response_text)} is too long, truncating..."
                 )
                 return f"{response_text[:1400]}..."
 
             return response_text
         except Exception as e:
-            logger(to_console=True).exception(f"Error in OPENAI: {e}")
+            logger(to_console=True).error(f"Error in OpenRouter: {e}")
             return default_proposal
 
     def read_bid_cache(self):

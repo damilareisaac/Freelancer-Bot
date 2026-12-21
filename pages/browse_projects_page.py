@@ -1,31 +1,30 @@
 from functools import partial
-from actions import DomAction
-from selenium.webdriver.remote.webelement import WebElement
-import time
 
+from client import FreelancerApiClient, FreelancerApiError
 from logs import get_logger
 
 logger = partial(get_logger, __name__)
 
-class BrowseProjects:
-    def __init__(self, driver) -> None:
-        logger(to_console=True).info("Browsing projects...")
-        self.driver = driver
-        self.action: DomAction = DomAction(self.driver)
-        self.action.switch_frame("https://www.freelancer.com/search/projects")
-    
 
-    def get_links(self):
-        return self.action.get_links("//fl-project-contest-card/parent::a | //a[@class='search-result-link']")
-    
-    def get_prices(self):
-        prices_el: list[WebElement] = []
-        while True:
-            prices_el = self.action.get_all_elements(
-                "//fl-text[@class='AverageBid-amount']/div | //fl-upgrade-tag[@class='Sealed']"
-                )
-            time.sleep(3)
-            if prices_el:
-                break
-        result = ["" if "sealed" in el.text.lower() else el.text for el in prices_el]
-        return result
+class BrowseProjects:
+    def __init__(self, client: FreelancerApiClient, limit: int = 20) -> None:
+        self.client = client
+        self.limit = limit
+
+    def get_projects(self) -> list[dict]:
+        logger(to_console=True).info("Browsing projects...")
+        try:
+            result = self.client.search_active_projects(limit=self.limit)
+        except FreelancerApiError as e:
+            logger(to_console=True).error(
+                f"Unable to retrieve projects from Freelancer API: {e}"
+            )
+            return []
+
+        projects = result.get("projects") or []
+        users = result.get("users") or {}
+        for project in projects:
+            owner_id = project.get("owner_id")
+            owner = users.get(str(owner_id)) or users.get(owner_id) or {}
+            project["_owner"] = owner
+        return projects

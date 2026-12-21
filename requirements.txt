@@ -1,6 +1,5 @@
-python-dotenv
-selenium
-openai
-sqlalchemy
-psycopg2
-webdriver-manager
+python-dotenv==1.2.4
+requests==2.34.2
+openai==3.74.1
+sqlalchemy==2.1.10
+psycopg2==2.9.13

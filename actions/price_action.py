@@ -8,6 +8,30 @@ class PriceAction:
         self.has_plus: bool = False
         (self.lower, self.upper, self.currency) = self.__preprocessed()
 
+    @classmethod
+    def from_project(cls, project: dict) -> "PriceAction":
+        """Build price information from a Freelancer API project object."""
+        action = cls.__new__(cls)
+        budget = project.get("budget") or {}
+        currency = project.get("currency") or {}
+
+        upper = budget.get("maximum")
+        if upper is None:
+            upper = budget.get("minimum")
+        lower = budget.get("minimum")
+        if lower is None:
+            lower = upper
+
+        action.is_hourly = str(project.get("type", "")).lower() == "hourly"
+        action.has_plus = False
+        action.lower = int(float(lower or 0))
+        action.upper = int(float(upper or 0))
+        action.currency = str(currency.get("code") or "")
+        symbol = str(currency.get("sign") or "")
+        suffix = " per hour" if action.is_hourly else ""
+        action.price = f"{symbol}{action.lower} - {symbol}{action.upper} {action.currency}{suffix}".strip()
+        return action
+
     def __preprocessed(self):
         if "per hour" in self.price:
             self.price: str = self.price.replace("per hour", "").strip()

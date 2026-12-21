@@ -1,92 +1,255 @@
 from functools import partial
-from selenium.webdriver.remote.webelement import WebElement
-from actions import DomAction, PriceAction, ProposalAction
+import os
+
+from actions import PriceAction, ProposalAction
+from client import FreelancerApiClient, FreelancerApiError
 from logs import get_logger
-from models.bids import Bids
-import time
-from xpath import PRJ_DESC
+from services.bid_strategy import BidStrategy
+from services.competitor_analysis import analyze_bids, format_analysis_for_prompt
+from services.project_filter import ProjectFilter
 
 logger = partial(get_logger, __name__)
 
+NDA_ENV_FIELDS = {
+    "fullname": "FREELANCER_FULL_NAME",
+    "address": "FREELANCER_ADDRESS",
+    "city": "FREELANCER_CITY",
+    "state": "FREELANCER_STATE",
+    "phone": "FREELANCER_PHONE",
+    "country": "FREELANCER_COUNTRY",
+}
+
 
 class BidProjectPage:
-    def __init__(self, driver) -> None:
-        self.driver = driver
-        self.action: DomAction = DomAction(self.driver)
-        self.bid_btn_path: str = "//fl-button[@fltrackinglabel='PlaceBidButton']"
-        self.nda_link_path: str = "//fl-link[@fltrackinglabel='NDALink']//a"
+    def __init__(
+        self,
+        client: FreelancerApiClient,
+        user_id: int,
+        project_filter: ProjectFilter | None = None,
+        bid_strategy: BidStrategy | None = None,
+        history_store=None,
+    ) -> None:
+        self.client = client
+        self.user_id = user_id
+        self.proposal_action = ProposalAction()
+        self.project_filter = project_filter or ProjectFilter()
+        self.bid_strategy = bid_strategy or BidStrategy()
+        self.history_store = history_store
+        self.signed_nda_projects: set[int] = set()
+        self.dry_run = os.environ.get("DRY_RUN", "").strip().lower() in {
+            "1",
+            "true",
+            "yes",
+            "on",
+        }
 
-    def bid_project(self, link) -> None:
-        price_detail = self.get_price()
-        if not price_detail:
-            logger(to_console=True).info("No price details found")
+    def bid_project(self, project: dict) -> None:
+        link = self.get_project_url(project)
+        price_action = PriceAction.from_project(project)
+        if not price_action.is_fit_for_bid():
             return
-        price_action: PriceAction = PriceAction(price_detail)
-        if (
-            not price_action.is_fit_for_bid()
-            or not self.action.is_present(self.bid_btn_path)
-            or self.action.is_present(
-                "//fl-card-header-title[contains(text(), 'Complete your profile')]"
-            )
-        ):
+        if not self.is_open(project):
+            return
+        eligible, reason = self.project_filter.evaluate(project, price_action)
+        if not eligible:
+            logger(to_console=True).info(f"Skipping {link}: {reason}")
+            return
+        if self.has_existing_bid(project):
+            logger(to_console=True).info(f"Already bid on {link}; skipping")
+            self.proposal_action.delete_proposal_from_cache(link)
             return
 
-        if self.action.is_present(self.nda_link_path):
-            self.sign_nda()
-            logger().info(f"SIGNED NDA for {link}")
+        if self.requires_nda(project) and not self.sign_nda(project):
+            return
 
-        self.action.send_bid_amt(price_action.get_amount())
-        if not price_action.is_hourly:
-            self.action.send_keys(
-                "//input[@id='periodInput']", price_action.get_timeline()
+        analysis = self.analyze_competition(project)
+        competitor_context = format_analysis_for_prompt(analysis)
+        proposal = self.get_proposal(project, link, competitor_context)
+        decision = self.bid_strategy.decide(price_action, analysis, project)
+        if self.dry_run:
+            logger(to_console=True).info(
+                f"[DRY RUN] Would bid {decision.amount} "
+                f"{price_action.get_currency()} for {decision.period} days "
+                f"(milestone {decision.milestone_percentage}%) on {link} "
+                f"[{decision.rationale}]"
+            )
+            return
+
+        try:
+            bid = self.client.place_bid(
+                project_id=int(project["id"]),
+                bidder_id=self.user_id,
+                description=proposal,
+                amount=decision.amount,
+                period=decision.period,
+                milestone_percentage=decision.milestone_percentage,
+            )
+        except FreelancerApiError as e:
+            logger(to_console=True).info(f"Unable to place bid on {link}: {e}")
+            self.proposal_action.update_bid_cache(link, proposal)
+            if self.history_store:
+                self.history_store.record_failed_attempt(
+                    project, str(e), decision, analysis, link
+                )
+            return
+        except Exception as e:
+            logger(to_console=True).exception(f"Unable to place bid on {link}: {e}")
+            self.proposal_action.update_bid_cache(link, proposal)
+            if self.history_store:
+                self.history_store.record_failed_attempt(
+                    project, str(e), decision, analysis, link
+                )
+            return
+
+        logger(to_console=True).info(
+            f"Successful Bid on: {link} (bid id: {bid.get('id', 'unknown')})"
+        )
+        self.proposal_action.delete_proposal_from_cache(link)
+        if self.history_store:
+            self.history_store.record_bid(
+                project, proposal, decision, analysis, bid, link
             )
 
-        proposal_action = ProposalAction()
-        if not proposal_action.check_proposal_in_cache_for_link(link):
-            description_text = self.get_description()
-            proposal = str(
-                f"""\
-                Hi there!
-                {proposal_action.get_proposal(description_text)}
-                Kind regards,
-                Isaac \
-                """
+    def analyze_competition(self, project: dict) -> dict:
+        try:
+            result = self.client.get_project_bids(
+                int(project["id"]),
+                limit=100,
+                full_description=True,
             )
-        else:
-            proposal = proposal_action.check_proposal_in_cache_for_link(link)
-        self.action.send_keys("//textarea[@id='descriptionTextArea']", proposal)
+            bids = result.get("bids") or []
+        except FreelancerApiError as e:
+            logger(to_console=True).error(
+                f"Unable to read bids for project {project.get('id')}: {e}"
+            )
+            bids = []
+        return analyze_bids(bids, self.user_id)
 
-        self.seal_bid(link)
-        self.driver.execute_script(
-            "window.scrollTo(0, document.body.scrollHeight);",
+    def get_proposal(
+        self,
+        project: dict,
+        link: str,
+        competitor_context: str = "",
+    ) -> str:
+        cached_proposal = self.proposal_action.check_proposal_in_cache_for_link(link)
+        if cached_proposal:
+            return cached_proposal
+
+        description_text = (
+            project.get("description")
+            or project.get("preview_description")
+            or ""
         )
-        self.action.click(self.bid_btn_path)
-        time.sleep(3)
-        bid_logged = self.check_link_in_previous_bids_page(link)
-        if bid_logged:
-            logger(to_console=True).info(f"Successful Bid on: {link}")
-            proposal_action.delete_proposal_from_cache(link)
-        else:
-            proposal_action.update_bid_cache(link, proposal)
-
-    def check_link_in_previous_bids_page(self, link):
-        self.action.open_new_tab(
-            "https://www.freelancer.com/manage/work/projects/open?query=&filter=All&quotesFilter=All&show=20&serviceOfferingsFilter=All"
+        body = self.proposal_action.get_proposal(
+            description_text,
+            title=str(project.get("title") or ""),
+            competitor_context=competitor_context,
+            user_skills=", ".join(self.project_filter.skill_display_names),
         )
-        bid_links = self.action.get_links("//app-manage-project-title/fl-bit/fl-link/a")
-        self.action.close_current_tab()
-        return link in bid_links
+        return f"Hi there,\n\n{body}\n\nKind regards,\nIsaac"
 
-    def save_to_db(self, link, proposal, id):
-        country, city, member_since = self.get_client_details()
+    def has_existing_bid(self, project: dict) -> bool:
+        try:
+            return self.client.has_bid(int(project["id"]), self.user_id)
+        except FreelancerApiError as e:
+            logger(to_console=True).error(
+                f"Unable to check existing bids for project {project.get('id')}: {e}"
+            )
+            return False
+
+    @staticmethod
+    def is_open(project: dict) -> bool:
+        status = project.get("status")
+        frontend_status = project.get("frontend_project_status", "open")
+        return (
+            status == "active"
+            and frontend_status == "open"
+            and not project.get("deleted")
+        )
+
+    @staticmethod
+    def get_project_url(project: dict) -> str:
+        return f"https://www.freelancer.com/projects/{project.get('seo_url', '')}"
+
+    @staticmethod
+    def requires_nda(project: dict) -> bool:
+        upgrades = project.get("upgrades") or {}
+        return bool(upgrades.get("NDA") or upgrades.get("nda"))
+
+    def sign_nda(self, project: dict) -> bool:
+        project_id = int(project["id"])
+        if project_id in self.signed_nda_projects:
+            return True
+
+        identity = {}
+        missing = []
+        for field, env_name in NDA_ENV_FIELDS.items():
+            value = os.environ.get(env_name)
+            if not value:
+                missing.append(env_name)
+            identity[field] = value or ""
+
+        if missing:
+            logger(to_console=True).error(
+                "Cannot sign NDA for project %s; missing environment variables: %s"
+                % (project_id, ", ".join(missing))
+            )
+            return False
+
+        if self.dry_run:
+            self.signed_nda_projects.add(project_id)
+            logger(to_console=True).info(
+                f"[DRY RUN] Would sign NDA for project {project_id}"
+            )
+            return True
+
+        try:
+            self.client.sign_nda(project_id, identity)
+        except FreelancerApiError as e:
+            if "already" in str(e).lower():
+                self.signed_nda_projects.add(project_id)
+                return True
+            logger(to_console=True).error(
+                f"Unable to sign NDA for project {project_id}: {e}"
+            )
+            return False
+        except Exception as e:
+            logger(to_console=True).exception(
+                f"Unable to sign NDA for project {project_id}: {e}"
+            )
+            return False
+
+        self.signed_nda_projects.add(project_id)
+        logger().info(f"SIGNED NDA for project {project_id}")
+        return True
+
+    def save_to_db(self, project: dict, proposal: str, project_id) -> None:
+        from models.bids import Bids
+
+        owner = project.get("_owner") or {}
+        country = (
+            (owner.get("country") or {}).get("name")
+            or project.get("country")
+            or ""
+        )
+        city = (
+            (owner.get("location") or {}).get("city")
+            or (project.get("location") or {}).get("city")
+            or ""
+        )
+        member_since = owner.get("registration_date") or owner.get("member_since") or ""
+        skills = ", ".join(
+            str(job.get("seo_url") or job.get("name") or "")
+            for job in (project.get("jobs") or [])
+        )
         try:
             bids = Bids(
-                id=id,
-                url=link,
-                description=self.get_description(),
-                price_detail=self.get_price(),
+                id=project_id,
+                url=self.get_project_url(project),
+                description=project.get("description") or "",
+                price_detail=PriceAction.from_project(project).price,
                 proposal=proposal,
-                skill=self.get_skill_tags(),
+                skill=skills,
                 country=country,
                 city=city,
                 member_since=member_since,
@@ -94,59 +257,3 @@ class BidProjectPage:
             bids.save()
         except Exception as e:
             logger(to_console=True).error("Bid cannot be saved to database: %s" % e)
-
-    def sign_nda(self) -> None:
-        try:
-            el = self.action.find_element(self.nda_link_path)
-            el_link = el.get_attribute("href")
-            self.action.switch_frame(el_link)
-            self.action.click("//div[@id='container_agree_term']")
-            self.action.click("//a[contains(text(),'Sign Agreement')]")
-        except Exception as e:
-            logger().error("Unable to sign NDA")
-            logger().exception(e)
-
-    def seal_bid(self, link) -> None:
-        sealed: list[WebElement] = self.action.get_all_elements(
-            "//fl-upgrade-tag[@data-upgrade-type='sealed']"
-        )
-        for item in sealed:
-            try:
-                item.click()
-            except Exception:
-                logger().info(f"Unable to seal bid {link}")
-
-    def get_price(self):
-        return self.action.get_text(
-            "//fl-bit[@class='ProjectViewDetails-budget']//fl-text//div"
-        )
-
-    def get_description(self):
-        return self.action.get_text(PRJ_DESC)
-
-    def get_skill_tags(self):
-        tags_el = self.action.get_all_elements(
-            "//fl-tag[@fltrackinglabel='ProjectSkillTag']//fl-link//a"
-        )
-        tags = set(
-            [i.get_attribute("href").split("/")[-1] for i in tags_el],
-        )
-        return ", ".join(tags)
-
-    def get_project_id(self):
-        project_id = self.action.get_text(
-            " //fl-bit[@class='ProjectDetailsFooter-left']//fl-text//div[1]"
-        )
-        project_id = project_id.split(" ")[-1]
-        return project_id
-
-    def get_client_details(self):
-        get_link = (
-            lambda index: f"//app-employer-info/fl-card/fl-bit/fl-bit[2]/fl-list/fl-list-item[1]/fl-bit/fl-bit/fl-bit[1]/fl-bit[1]/fl-list/fl-list-item[{index}]/fl-bit/fl-bit/fl-bit/fl-bit/fl-bit/fl-text"
-        )
-        city = self.action.get_text(get_link(1))
-        country = self.action.get_text(get_link(2))
-        member_since = self.action.get_text(get_link(4))
-        member_since = member_since.split(" ")[2:]
-        member_since = " ".join(member_since)
-        return country, city, member_since

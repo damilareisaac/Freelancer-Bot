@@ -4,6 +4,7 @@
 geckodriver.log
 .DS_Store
 bid_cache.json
+bid_history.db
 **.log.**
 *.log
 
