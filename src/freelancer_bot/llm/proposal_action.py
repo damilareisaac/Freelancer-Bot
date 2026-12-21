@@ -24,6 +24,10 @@ class ProposalAction:
         self.model = settings.openrouter_model
         self.site_url = settings.openrouter_site_url
         self.app_name = settings.openrouter_app_name
+        self.timeout = settings.openrouter_timeout_seconds
+        self.max_retries = settings.openrouter_max_retries
+        self.daily_cost_limit = settings.openrouter_daily_cost_limit
+        self.cost_today = 0.0
         self.bid_cache_file_path = "bid_cache.json"
         self._client = None
 
@@ -36,6 +40,8 @@ class ProposalAction:
                 api_key=self.open_router_api_key,
                 base_url=self.base_url,
                 default_headers=default_headers,
+                timeout=self.timeout,
+                max_retries=self.max_retries,
             )
         return self._client
 
@@ -110,6 +116,15 @@ class ProposalAction:
                 temperature=0.5,
                 extra_body={"reasoning": {"enabled": False}},
             )
+            if self.daily_cost_limit > 0:
+                usage = getattr(res, "usage", None)
+                cost = getattr(usage, "cost", None) if usage else None
+                if cost is None and usage is not None:
+                    cost = getattr(usage, "model_extra", {}).get("cost")
+                try:
+                    self.cost_today += float(cost or 0)
+                except (TypeError, ValueError):
+                    pass
             response_text = (res.choices[0].message.content or "").strip()
             if not response_text:
                 logger(to_console=True).error("Empty proposal from OpenRouter")

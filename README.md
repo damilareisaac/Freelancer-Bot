@@ -66,6 +66,7 @@ poetry run fln-manage sync                   # Sync bid outcomes
 poetry run fln-manage list                   # List your bids
 poetry run fln-manage analytics              # Win rate and variant analytics
 poetry run fln-manage insights               # Bid/proposal performance review
+poetry run fln-manage doctor                 # Validate env/API/DB settings
 poetry run fln-manage tracked                # List Postgres-tracked projects
 poetry run fln-manage tracked-summary        # Project tracking summary
 poetry run fln-manage dry-runs               # Review dry-run proposals

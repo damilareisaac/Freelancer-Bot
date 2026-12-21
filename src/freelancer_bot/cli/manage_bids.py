@@ -15,6 +15,7 @@ from freelancer_bot.analysis.bid_insights import analyze_bid_history
 from freelancer_bot.storage.project_repository import ProjectRepository
 from freelancer_bot.llm.message_assistant import MessageAssistant
 from freelancer_bot.bot.profile_audit import audit_profile
+from freelancer_bot.cli.doctor import run_checks
 
 
 def build_parser():
@@ -82,6 +83,7 @@ def build_parser():
     p_import.add_argument("--path", default="bid_history.db")
 
     sub.add_parser("profile-audit", help="Audit profile completeness and positioning")
+    sub.add_parser("doctor", help="Validate env, API, database, and configuration")
     return parser
 
 
@@ -193,6 +195,10 @@ def main():
                 sys.stdout.write(text)
         elif args.command == "profile-audit":
             print(json.dumps(audit_profile(fln.client, fln.user_id), indent=2, default=str))
+        elif args.command == "doctor":
+            results = run_checks()
+            for ok, message in results:
+                print(f"[{'OK' if ok else 'FAIL'}] {message}")
         elif args.command in {"tracked", "tracked-summary"}:
             repo = ProjectRepository.from_env()
             if repo is None:

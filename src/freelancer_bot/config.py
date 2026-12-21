@@ -72,6 +72,14 @@ class Settings:
     max_bids_per_day: int
     min_seconds_between_bids: int
     max_daily_bid_value: float
+    api_max_retries: int
+    api_backoff_base_seconds: float
+    api_timeout_seconds: int
+    openrouter_timeout_seconds: int
+    openrouter_max_retries: int
+    openrouter_daily_cost_limit: float
+    log_json: bool
+    blocked_keywords: tuple[str, ...]
 
     @classmethod
     def from_env(cls):
@@ -127,6 +135,14 @@ class Settings:
             max_bids_per_day=_int("MAX_BIDS_PER_DAY", 5),
             min_seconds_between_bids=_int("MIN_SECONDS_BETWEEN_BIDS", 30),
             max_daily_bid_value=_float("MAX_DAILY_BID_VALUE", 2000.0),
+            api_max_retries=_int("API_MAX_RETRIES", 3),
+            api_backoff_base_seconds=_float("API_BACKOFF_BASE_SECONDS", 1.0),
+            api_timeout_seconds=_int("API_TIMEOUT_SECONDS", 30),
+            openrouter_timeout_seconds=_int("OPENROUTER_TIMEOUT_SECONDS", 60),
+            openrouter_max_retries=_int("OPENROUTER_MAX_RETRIES", 2),
+            openrouter_daily_cost_limit=_float("OPENROUTER_DAILY_COST_LIMIT", 0.0),
+            log_json=_bool("LOG_JSON", False),
+            blocked_keywords=_csv("BID_BLOCKED_KEYWORDS"),
         )
 
 

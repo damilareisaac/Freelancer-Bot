@@ -26,6 +26,8 @@ class ProposalActionTest(unittest.TestCase):
             api_key="key",
             base_url="https://openrouter.ai/api/v1",
             default_headers={"X-Title": "Freelancer-Bot"},
+            timeout=60,
+            max_retries=2,
         )
         self.assertEqual(action.model, "deepseek/deepseek-v4.1-flash")
 
@@ -50,6 +52,8 @@ class ProposalActionTest(unittest.TestCase):
                 "X-Title": "My Bot",
                 "HTTP-Referer": "https://bot.example",
             },
+            timeout=60,
+            max_retries=2,
         )
         self.assertEqual(action.model, "deepseek/test-model")
 

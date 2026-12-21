@@ -489,6 +489,18 @@ class FreelancerContextTest(unittest.TestCase):
         self.assertEqual(context.skills, skills)
         client_cls.return_value.get_self_user.assert_called_once_with()
 
+    def test_retries_transient_server_error(self):
+        from unittest.mock import patch
+        client = FreelancerApiClient(oauth_token="token", base_url="https://example.test")
+        client.session.request = MagicMock()
+        first = make_response(status_code=500, data={"status": "error", "message": "boom"})
+        second = make_response(data={"status": "success", "result": {"id": 42}})
+        client.session.request.side_effect = [first, second]
+        with patch("freelancer_bot.api.client.time.sleep") as sleep_mock:
+            self.assertEqual(client.get_self_user_id(), 42)
+        sleep_mock.assert_called_once()
+        self.assertEqual(client.session.request.call_count, 2)
+
 
 if __name__ == "__main__":
     unittest.main()

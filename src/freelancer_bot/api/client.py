@@ -1,6 +1,12 @@
 from typing import Any
+import time
 
 import requests
+
+from freelancer_bot.config import Settings
+from freelancer_bot.logging_config import get_logger
+
+logger = get_logger(__name__)
 
 
 class FreelancerApiError(Exception):
@@ -28,10 +34,19 @@ class FreelancerApiClient:
         self,
         oauth_token: str | None = None,
         base_url: str | None = None,
-        timeout: int = DEFAULT_TIMEOUT,
+        timeout: int | None = None,
+        max_retries: int | None = None,
+        backoff_base_seconds: float | None = None,
     ) -> None:
+        settings = Settings.from_env()
         self.base_url = (base_url or self.DEFAULT_BASE_URL).rstrip("/")
-        self.timeout = timeout
+        self.timeout = timeout if timeout is not None else settings.api_timeout_seconds
+        self.max_retries = max_retries if max_retries is not None else settings.api_max_retries
+        self.backoff_base_seconds = (
+            backoff_base_seconds
+            if backoff_base_seconds is not None
+            else settings.api_backoff_base_seconds
+        )
         self.session = requests.Session()
         self.session.headers.update({"User-Agent": "Freelancer-Bot"})
         if oauth_token:
@@ -44,37 +59,65 @@ class FreelancerApiClient:
         params: dict[str, Any] | None = None,
         json_data: dict[str, Any] | None = None,
         headers: dict[str, str] | None = None,
+        retry: bool = True,
     ) -> dict:
         url = f"{self.base_url}/api/{endpoint.lstrip('/')}"
-        try:
-            response = self.session.request(
-                method,
-                url,
-                params=params,
-                json=json_data,
-                headers=headers,
-                timeout=self.timeout,
-            )
-        except requests.RequestException as e:
-            raise FreelancerApiError(f"Freelancer API request failed: {e}") from e
+        attempt = 0
+        while True:
+            try:
+                response = self.session.request(
+                    method,
+                    url,
+                    params=params,
+                    json=json_data,
+                    headers=headers,
+                    timeout=self.timeout,
+                )
+            except requests.RequestException as e:
+                if retry and attempt < self.max_retries:
+                    delay = self.backoff_base_seconds * (2 ** attempt)
+                    logger.error(
+                        "Freelancer API %s %s failed (%s); retrying in %.1fs",
+                        method, endpoint, e, delay,
+                    )
+                    time.sleep(delay)
+                    attempt += 1
+                    continue
+                raise FreelancerApiError(f"Freelancer API request failed: {e}") from e
 
-        try:
-            data = response.json()
-        except ValueError as e:
-            raise FreelancerApiError(
-                f"Invalid JSON response from Freelancer API: {response.text[:200]}",
-                status_code=response.status_code,
-            ) from e
+            if retry and (
+                response.status_code == 429 or response.status_code >= 500
+            ) and attempt < self.max_retries:
+                delay = self.backoff_base_seconds * (2 ** attempt)
+                retry_after = response.headers.get("Retry-After")
+                try:
+                    delay = max(delay, float(retry_after))
+                except (TypeError, ValueError):
+                    pass
+                logger.error(
+                    "Freelancer API %s %s returned %s; retrying in %.1fs",
+                    method, endpoint, response.status_code, delay,
+                )
+                time.sleep(delay)
+                attempt += 1
+                continue
 
-        if response.status_code >= 400 or data.get("status") != "success":
-            raise FreelancerApiError(
-                data.get("message") or f"Freelancer API returned {response.status_code}",
-                error_code=data.get("error_code"),
-                request_id=data.get("request_id"),
-                status_code=response.status_code,
-            )
+            try:
+                data = response.json()
+            except ValueError as e:
+                raise FreelancerApiError(
+                    f"Invalid JSON response from Freelancer API: {response.text[:200]}",
+                    status_code=response.status_code,
+                ) from e
 
-        return data
+            if response.status_code >= 400 or data.get("status") != "success":
+                raise FreelancerApiError(
+                    data.get("message") or f"Freelancer API returned {response.status_code}",
+                    error_code=data.get("error_code"),
+                    request_id=data.get("request_id"),
+                    status_code=response.status_code,
+                )
+            return data
 
     def get_self_user_id(self) -> int:
         data = self._request("GET", "users/0.1/self/")
@@ -274,7 +317,7 @@ class FreelancerApiClient:
             "period": period,
             "milestone_percentage": milestone_percentage,
         }
-        data = self._request("POST", "projects/0.1/bids/", json_data=payload)
+        data = self._request("POST", "projects/0.1/bids/", json_data=payload, retry=False)
         return data.get("result") or {}
 
     def sign_nda(self, project_id: int, identity: dict[str, str]) -> dict:

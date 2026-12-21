@@ -68,6 +68,7 @@ class ProjectFilter:
         self.min_client_rating = settings.bid_min_client_rating
         self.min_client_reviews = settings.bid_min_client_reviews
         self.require_payment_verified = settings.bid_require_payment_verified
+        self.blocked_keywords = set(settings.blocked_keywords)
         profile = profile or {}
         country = ((profile.get("location") or {}).get("country") or {})
         self.profile_country = str(country.get("name") or "").lower()
@@ -112,6 +113,11 @@ class ProjectFilter:
                 return False, "only generic/non-core skill overlap"
 
         text = f"{project.get('title') or ''} {project.get('description') or ''}"
+        if self.blocked_keywords:
+            lower_text = text.lower()
+            for keyword in self.blocked_keywords:
+                if keyword in lower_text:
+                    return False, f"blocked keyword: {keyword}"
         location_match = LOCATION_PATTERN.search(text)
         if location_match:
             phrase = location_match.group(0).lower()

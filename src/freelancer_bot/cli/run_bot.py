@@ -1,4 +1,6 @@
+from collections import Counter
 from functools import partial
+import signal
 import time
 
 from dotenv import load_dotenv
@@ -25,6 +27,17 @@ def main():
     settings = Settings.from_env()
     configure_logging(settings.log_file, settings.log_level)
 
+    def _stop(signum, frame):
+        raise KeyboardInterrupt
+
+    signal.signal(signal.SIGTERM, _stop)
+    try:
+        run_loop(settings)
+    except KeyboardInterrupt:
+        logger(to_console=True).info("Shutting down cleanly")
+
+
+def run_loop(settings):
     with FreelancerContext() as freelancer:
         history_store = BidHistoryStore()
         project_filter = ProjectFilter(skills=freelancer.skills, profile=freelancer.user)
@@ -60,12 +73,15 @@ def main():
                 for project_id, seen_at in seen_projects.items()
                 if now - seen_at < settings.project_seen_ttl_seconds
             }
+            outcome_counts = Counter()
             for project in projects:
                 project_id = project.get("id")
                 if project_id in seen_projects:
+                    outcome_counts["seen"] += 1
                     continue
                 try:
                     result = bid_page.bid_project(project)
+                    outcome_counts[result] += 1
                     if result == "limit_reached":
                         logger(to_console=True).info(
                             "Bid safety limit reached; stopping this cycle"
@@ -79,10 +95,12 @@ def main():
                     if project_id is not None:
                         seen_projects[int(project_id)] = time.time()
                 except Exception as e:
+                    outcome_counts["error"] += 1
                     logger(to_console=True).exception(
                         f"Unable to complete bid on project {project_id}: {e}"
                     )
                     continue
+            logger(to_console=True).info(f"Cycle summary: {dict(outcome_counts)}")
 
             try:
                 updated = bid_manager.sync()
