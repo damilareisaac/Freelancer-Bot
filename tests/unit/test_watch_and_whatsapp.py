@@ -69,6 +69,20 @@ class AutoResponderTest(unittest.TestCase):
         self.assertIn("Gracias", result["reply"])
 
 
+    def test_standard_legal_willingness_can_auto_reply(self):
+        responder = self.make_responder({"AUTO_REPLY_ENABLED": "true"})
+        client = MagicMock()
+        client.chat.completions.create.return_value = SimpleNamespace(
+            choices=[SimpleNamespace(message=SimpleNamespace(
+                content='{"decision":"auto_reply","reason":"standard legal confirmation","reply":"Sí, estoy dispuesto a revisar y firmar el NDA, DPA RGPD y cesión de PI como parte del proceso estándar."}'
+            ))]
+        )
+        with patch.object(responder, "get_client", return_value=client):
+            result = responder.respond([{"from_user": 99, "message": "Are you willing to sign the NDA, GDPR DPA and IP assignment?"}])
+        self.assertEqual(result["decision"], "auto_reply")
+        self.assertIn("NDA", result["reply"])
+
+
 class WatchProcessTest(unittest.TestCase):
     def test_processes_auto_reply_and_triage(self):
         client = MagicMock()

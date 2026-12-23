@@ -9,13 +9,14 @@ from freelancer_bot.logging_config import get_logger
 logger = get_logger(__name__)
 
 TRIAGE_TERMS = (
-    "nda", "contract", "contrato", "dpa", "gdpr", "rgpd",
-    "propiedad intelectual", "intellectual property", "sign", "firmar",
     "price", "precio", "presupuesto", "budget", "descuento", "discount",
     "deadline", "plazo", "certificado", "certificate", "credencial",
     "password", "contraseña", "payment", "pago", "factura", "invoice",
-    "legal", "abogado", "compliance", "seguridad social", "sistema red",
-    "naf", "ta300", "a1", "award", "adjudic", "personal data", "datos personales",
+    "legal action", "lawyer", "abogado", "liability", "indemn", "penalty",
+    "signature", "sign here", "firmar aquí", "contract attached",
+    "agreement attached", "non-standard", "custom contract", "modificar contrato",
+    "seguridad social", "sistema red", "naf", "ta300", "a1", "award",
+    "adjudic", "personal data", "datos personales",
 )
 
 
@@ -92,8 +93,8 @@ You are handling incoming Freelancer messages as Isaac. Decide whether to auto-r
 Return ONLY valid JSON:
 {{"decision": "auto_reply" or "triage", "reason": "short reason", "reply": "reply text if auto_reply else empty"}}
 
-Auto-reply is only allowed for low-risk messages: greetings, thanks, acknowledgement, scheduling/next-step coordination, availability (individual, team available if needed, around 4 hours/day flexible), standard stack (Python/PySide6, SQLite, Tesseract OCR, PDF libraries, browser automation), asking for requirements/files, or confirming receipt of documents.
-Triage to Isaac for: legal agreements/NDA/GDPR/IP, prices/budget/deadline changes, new or unclear scope, credentials/certificates/personal data, commitments, complaints, sensitive topics, or anything uncertain.
+Auto-reply is only allowed for low-risk messages: greetings, thanks, acknowledgement, scheduling/next-step coordination, availability (individual, team available if needed, around 4 hours/day flexible), standard stack (Python/PySide6, SQLite, Tesseract OCR, PDF libraries, browser automation), asking for requirements/files, confirming receipt of documents, or confirming willingness to sign standard NDA, GDPR DPA, intellectual property assignment, exclusivity/non-reuse and development agreements as standard process before access.
+Do NOT sign or accept documents automatically. Triage to Isaac for: attached contracts/agreements, signature requests, modified or non-standard legal terms, prices/budget/deadline changes, new or unclear scope, credentials/certificates/personal data, commitments, complaints, sensitive topics, or anything uncertain.
 Rules for reply:
 - Same language as the client's latest message.
 - Short, natural, professional, plain text.
