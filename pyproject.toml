@@ -21,6 +21,7 @@ dependencies = [
 fln-bot = "freelancer_bot.cli.run_bot:main"
 fln-check = "freelancer_bot.cli.check_api:main"
 fln-manage = "freelancer_bot.cli.manage_bids:main"
+fln-watch = "freelancer_bot.cli.watch_messages:main"
 
 [tool.poetry]
 packages = [{ include = "freelancer_bot", from = "src" }]

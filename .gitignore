@@ -21,3 +21,5 @@ bid_history.db
 **.sonar_lock
 .scannerwork
 .vscode
+
+message_state.json

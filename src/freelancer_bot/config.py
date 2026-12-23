@@ -80,6 +80,17 @@ class Settings:
     openrouter_daily_cost_limit: float
     log_json: bool
     blocked_keywords: tuple[str, ...]
+    profile_pdf_path: str
+    message_poll_interval_seconds: int
+    message_state_file: str
+    auto_reply_enabled: bool
+    whatsapp_provider: str
+    whatsapp_to: str
+    whatsapp_access_token: str
+    whatsapp_phone_number_id: str
+    twilio_account_sid: str
+    twilio_auth_token: str
+    twilio_from: str
 
     @classmethod
     def from_env(cls):
@@ -143,6 +154,20 @@ class Settings:
             openrouter_daily_cost_limit=_float("OPENROUTER_DAILY_COST_LIMIT", 0.0),
             log_json=_bool("LOG_JSON", False),
             blocked_keywords=_csv("BID_BLOCKED_KEYWORDS"),
+            profile_pdf_path=(
+                os.environ.get("PROFILE_PDF_PATH")
+                or os.path.expanduser("~/Downloads/Profile.pdf")
+            ),
+            message_poll_interval_seconds=_int("MESSAGE_POLL_INTERVAL_SECONDS", 30),
+            message_state_file=os.environ.get("MESSAGE_STATE_FILE") or "message_state.json",
+            auto_reply_enabled=_bool("AUTO_REPLY_ENABLED", True),
+            whatsapp_provider=(os.environ.get("WHATSAPP_PROVIDER") or "").strip().lower(),
+            whatsapp_to=os.environ.get("WHATSAPP_TO") or "",
+            whatsapp_access_token=os.environ.get("WHATSAPP_ACCESS_TOKEN") or "",
+            whatsapp_phone_number_id=os.environ.get("WHATSAPP_PHONE_NUMBER_ID") or "",
+            twilio_account_sid=os.environ.get("TWILIO_ACCOUNT_SID") or "",
+            twilio_auth_token=os.environ.get("TWILIO_AUTH_TOKEN") or "",
+            twilio_from=os.environ.get("TWILIO_FROM") or "",
         )
 
 
