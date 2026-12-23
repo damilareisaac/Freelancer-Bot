@@ -58,6 +58,7 @@ class FreelancerApiClient:
         endpoint: str,
         params: dict[str, Any] | None = None,
         json_data: dict[str, Any] | None = None,
+        form_data: dict[str, Any] | None = None,
         headers: dict[str, str] | None = None,
         retry: bool = True,
     ) -> dict:
@@ -70,6 +71,7 @@ class FreelancerApiClient:
                     url,
                     params=params,
                     json=json_data,
+                    data=form_data,
                     headers=headers,
                     timeout=self.timeout,
                 )
@@ -326,6 +328,15 @@ class FreelancerApiClient:
             "PUT",
             f"projects/0.1/projects/{project_id}/",
             json_data=payload,
+        )
+        return data.get("result") or {}
+
+    def post_message(self, thread_id: int, message: str) -> dict:
+        data = self._request(
+            "POST",
+            f"messages/0.1/threads/{thread_id}/messages/",
+            form_data={"message": message},
+            headers={"Content-Type": "application/x-www-form-urlencoded"},
         )
         return data.get("result") or {}
 
