@@ -29,12 +29,29 @@ class WhatsAppNotifier:
             logger.error("Meta WhatsApp settings are incomplete; message not sent")
             return False
         url = f"https://graph.facebook.com/v20.0/{settings.whatsapp_phone_number_id}/messages"
-        payload = {
-            "messaging_product": "whatsapp",
-            "to": settings.whatsapp_to,
-            "type": "text",
-            "text": {"body": message[:4000]},
-        }
+        if settings.whatsapp_template_name:
+            payload = {
+                "messaging_product": "whatsapp",
+                "to": settings.whatsapp_to,
+                "type": "template",
+                "template": {
+                    "name": settings.whatsapp_template_name,
+                    "language": {"code": settings.whatsapp_template_language},
+                    "components": [
+                        {
+                            "type": "body",
+                            "parameters": [{"type": "text", "text": message[:1000]}],
+                        }
+                    ],
+                },
+            }
+        else:
+            payload = {
+                "messaging_product": "whatsapp",
+                "to": settings.whatsapp_to,
+                "type": "text",
+                "text": {"body": message[:4000]},
+            }
         try:
             response = requests.post(
                 url,
