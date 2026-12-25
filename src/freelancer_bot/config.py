@@ -84,15 +84,8 @@ class Settings:
     message_poll_interval_seconds: int
     message_state_file: str
     auto_reply_enabled: bool
-    whatsapp_provider: str
-    whatsapp_to: str
-    whatsapp_access_token: str
-    whatsapp_phone_number_id: str
-    whatsapp_template_name: str
-    whatsapp_template_language: str
-    twilio_account_sid: str
-    twilio_auth_token: str
-    twilio_from: str
+    telegram_bot_token: str
+    telegram_chat_id: str
 
     @classmethod
     def from_env(cls):
@@ -163,15 +156,8 @@ class Settings:
             message_poll_interval_seconds=_int("MESSAGE_POLL_INTERVAL_SECONDS", 30),
             message_state_file=os.environ.get("MESSAGE_STATE_FILE") or "message_state.json",
             auto_reply_enabled=_bool("AUTO_REPLY_ENABLED", True),
-            whatsapp_provider=(os.environ.get("WHATSAPP_PROVIDER") or "").strip().lower(),
-            whatsapp_to=os.environ.get("WHATSAPP_TO") or "",
-            whatsapp_access_token=os.environ.get("WHATSAPP_ACCESS_TOKEN") or "",
-            whatsapp_phone_number_id=os.environ.get("WHATSAPP_PHONE_NUMBER_ID") or "",
-            whatsapp_template_name=os.environ.get("WHATSAPP_TEMPLATE_NAME") or "",
-            whatsapp_template_language=os.environ.get("WHATSAPP_TEMPLATE_LANGUAGE") or "en_US",
-            twilio_account_sid=os.environ.get("TWILIO_ACCOUNT_SID") or "",
-            twilio_auth_token=os.environ.get("TWILIO_AUTH_TOKEN") or "",
-            twilio_from=os.environ.get("TWILIO_FROM") or "",
+            telegram_bot_token=(os.environ.get("TELEGRAM_BOT_TOKEN") or "").strip(),
+            telegram_chat_id=(os.environ.get("TELEGRAM_CHAT_ID") or "").strip(),
         )
 
 

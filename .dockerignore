@@ -8,6 +8,7 @@ __pycache__
 *.log
 bid_cache.json
 bid_history.db
+message_state.json
 .pytest_cache
 .mypy_cache
 .ruff_cache

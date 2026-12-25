@@ -1,46 +1,44 @@
-import json
 import os
 import tempfile
 import unittest
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
-from freelancer_bot.bot.notifications import WhatsAppNotifier
+from freelancer_bot.bot.notifications import TelegramNotifier
 from freelancer_bot.cli.watch_messages import process_threads
 from freelancer_bot.config import Settings
 from freelancer_bot.llm.auto_responder import AutoResponder
 
 
-class WhatsAppNotifierTest(unittest.TestCase):
+class TelegramNotifierTest(unittest.TestCase):
     def make_notifier(self, env):
         with patch.dict(os.environ, env, clear=False):
             settings = Settings.from_env()
-        return WhatsAppNotifier(settings)
+        return TelegramNotifier(settings)
 
     @patch("freelancer_bot.bot.notifications.requests.post")
-    def test_meta_provider(self, post_mock):
+    def test_telegram_provider(self, post_mock):
         post_mock.return_value = SimpleNamespace(status_code=200, text="ok")
         notifier = self.make_notifier({
-            "WHATSAPP_PROVIDER": "meta",
-            "WHATSAPP_ACCESS_TOKEN": "token",
-            "WHATSAPP_PHONE_NUMBER_ID": "123",
-            "WHATSAPP_TO": "447000000000",
+            "TELEGRAM_BOT_TOKEN": "123:abc",
+            "TELEGRAM_CHAT_ID": "987654321",
         })
+        self.assertTrue(notifier.enabled)
         self.assertTrue(notifier.send("hello"))
         post_mock.assert_called_once()
+        url = post_mock.call_args.args[0]
+        payload = post_mock.call_args.kwargs["json"]
+        self.assertEqual(url, "https://api.telegram.org/bot123:abc/sendMessage")
+        self.assertEqual(payload["chat_id"], "987654321")
+        self.assertEqual(payload["text"], "hello")
 
-    @patch("freelancer_bot.bot.notifications.requests.post")
-    def test_twilio_provider(self, post_mock):
-        post_mock.return_value = SimpleNamespace(status_code=201, text="ok")
+    def test_unconfigured_logs_only(self):
         notifier = self.make_notifier({
-            "WHATSAPP_PROVIDER": "twilio",
-            "TWILIO_ACCOUNT_SID": "sid",
-            "TWILIO_AUTH_TOKEN": "token",
-            "TWILIO_FROM": "+14150000000",
-            "WHATSAPP_TO": "+447000000000",
+            "TELEGRAM_BOT_TOKEN": "",
+            "TELEGRAM_CHAT_ID": "",
         })
-        self.assertTrue(notifier.send("hello"))
-        post_mock.assert_called_once()
+        self.assertFalse(notifier.enabled)
+        self.assertFalse(notifier.send("hello"))
 
 
 class AutoResponderTest(unittest.TestCase):

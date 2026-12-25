@@ -14,6 +14,19 @@ services:
       interval: 5s
       timeout: 5s
       retries: 5
+    restart: unless-stopped
+
+  migrate:
+    build: .
+    env_file:
+      - .env
+    environment:
+      DATABASE_URL: postgresql+psycopg2://postgres:postgres@db:5432/freelancer_bot
+    depends_on:
+      db:
+        condition: service_healthy
+    command: sh -c "alembic upgrade head"
+    restart: "no"
 
   bot:
     build: .
@@ -22,10 +35,34 @@ services:
     environment:
       DATABASE_URL: postgresql+psycopg2://postgres:postgres@db:5432/freelancer_bot
       DRY_RUN: ${DRY_RUN:-true}
+      BID_HISTORY_DB: /app/data/bid_history.db
+      LOG_FILE: /app/data/my_app.log
+    volumes:
+      - bot_data:/app/data
     depends_on:
       db:
         condition: service_healthy
-    command: sh -c "alembic upgrade head && fln-bot"
+      migrate:
+        condition: service_completed_successfully
+    command: fln-bot
+    restart: unless-stopped
+
+  watcher:
+    build: .
+    env_file:
+      - .env
+    environment:
+      MESSAGE_STATE_FILE: /app/state/message_state.json
+      LOG_FILE: /app/state/my_app.log
+    volumes:
+      - watcher_state:/app/state
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    command: fln-watch
+    restart: unless-stopped
 
 volumes:
   postgres_data:
+  bot_data:
+  watcher_state:

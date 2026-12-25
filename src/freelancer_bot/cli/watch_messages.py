@@ -6,7 +6,7 @@ import time
 from dotenv import load_dotenv
 
 from freelancer_bot.bootstrap import FreelancerContext
-from freelancer_bot.bot.notifications import WhatsAppNotifier
+from freelancer_bot.bot.notifications import TelegramNotifier
 from freelancer_bot.bot.profile_context import build_profile_context
 from freelancer_bot.config import Settings
 from freelancer_bot.llm.auto_responder import AutoResponder
@@ -107,12 +107,12 @@ def main():
                 fln.client, fln.user_id, settings.profile_pdf_path
             )
             responder = AutoResponder(profile_context, user_id=fln.user_id)
-            notifier = WhatsAppNotifier(settings)
+            notifier = TelegramNotifier(settings)
             logger.info(
-                "Watching messages every %ss (auto-reply=%s, whatsapp=%s)",
+                "Watching messages every %ss (auto-reply=%s, telegram=%s)",
                 settings.message_poll_interval_seconds,
                 settings.auto_reply_enabled,
-                settings.whatsapp_provider or "log-only",
+                "on" if notifier.enabled else "log-only",
             )
             while True:
                 try:
